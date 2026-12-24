@@ -4,11 +4,14 @@
 
 ![Small block figures in hard hats collect tasks at a headquarters, walk into office buildings, add new floors with a crane and bring their results back](docs/demo.gif)
 
-> Cranelapse is not on npm yet. Until it is, build it from source as shown under [Development](#development) and run `node dist/cli.js` instead of `npx cranelapse`.
-
 ```sh
-npx cranelapse
+git clone https://github.com/Jxxck/cranelapse.git
+cd cranelapse
+pnpm install && pnpm build
+node dist/cli.js
 ```
+
+You need Node 20 or newer and [pnpm](https://pnpm.io/installation). Cranelapse is not on npm yet, so don't install a package of that name from there.
 
 Pick a session, and the film opens in your browser. It is one HTML file of about 800 KB that works offline, so you can send it to someone or put it on your site.
 
@@ -55,9 +58,9 @@ Files that git tracks but the session never touched stand in the background as a
 ## Options
 
 ```
-cranelapse                    pick one of your recent sessions
-cranelapse --latest           take the newest one
-cranelapse <id | file.jsonl>  take this one
+node dist/cli.js                    pick one of your recent sessions
+node dist/cli.js --latest           take the newest one
+node dist/cli.js <id | file.jsonl>  take this one
 
 -o, --out <file>              HTML file to write (default: cranelapse.html)
     --still <file>            also write a PNG of the finished city (needs Chrome)
@@ -71,7 +74,7 @@ cranelapse <id | file.jsonl>  take this one
     --no-backdrop             leave out files the session never touched
 ```
 
-Sessions are read from `~/.claude/projects`, or from `CLAUDE_CONFIG_DIR` if you set it. Needs Node 20 or newer.
+Sessions are read from `~/.claude/projects`, or from `CLAUDE_CONFIG_DIR` if you set it.
 
 ## Put it on your site
 
