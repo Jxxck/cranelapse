@@ -96,7 +96,8 @@ export class Bubbles {
       let left = clamp(x - b.width / 2, 6, Math.max(6, width - b.width - 6));
       let top = y - b.height - 8;
       // The clock keeps its corner.
-      if (top < 70 && left + b.width > width - 150) left = Math.max(6, width - 156 - b.width);
+      const dodge = () => { if (top < 84 && left + b.width > width - 150) left = Math.max(6, width - 156 - b.width); };
+      dodge();
       // Bubbles further back move up until nothing covers them.
       for (let guard = 0; guard < 8; guard++) {
         const hit = taken.find((o) => left < o.x1 + 4 && left + b.width > o.x0 - 4 && top < o.y1 + 5 && top + b.height > o.y0 - 5);
@@ -104,6 +105,7 @@ export class Bubbles {
         top = hit.y0 - b.height - 6;
       }
       top = Math.max(6, top);
+      dodge();
       // No room left: better silent than unreadable.
       if (taken.some((o) => left < o.x1 && left + b.width > o.x0 && top < o.y1 && top + b.height > o.y0)) { b.box.hidden = true; continue; }
       taken.push({ x0: left, x1: left + b.width, y0: top, y1: top + b.height });
