@@ -6,10 +6,10 @@ const BINARY = /\.(png|jpe?g|gif|webp|avif|ico|icns|pdf|zip|gz|tgz|woff2?|ttf|ot
 
 /**
  * The rest of the repo: files git tracks that the session never touched.
- * They stand in the city as grey, nameless blocks. Only their position and
- * line count reach the film.
+ * They stand in the city as grey, nameless blocks. Only their line counts
+ * reach the film.
  */
-export function readBackdrop(root: string | undefined, touched: Set<string>, limit: number): { path: string; lines: number }[] {
+export function readBackdrop(root: string | undefined, touched: Set<string>, limit: number): number[] {
   if (!root || limit <= 0 || !existsSync(root)) return [];
   let listed: string[];
   try {
@@ -18,7 +18,7 @@ export function readBackdrop(root: string | undefined, touched: Set<string>, lim
   const files = listed.filter((p) => p && !p.startsWith('"') && !touched.has(p) && !BINARY.test(p));
   // Large repos: the neighbours of the work come first, the far suburbs stay out.
   const near = neighbours(files, touched);
-  const out: { path: string; lines: number }[] = [];
+  const out: number[] = [];
   for (const path of near) {
     if (out.length >= limit) break;
     try {
@@ -27,7 +27,7 @@ export function readBackdrop(root: string | undefined, touched: Set<string>, lim
       if (!stat.isFile() || stat.size > 2e6) continue;
       let lines = 0;
       for (const byte of readFileSync(full)) if (byte === 10) lines++;
-      out.push({ path, lines });
+      out.push(lines);
     } catch { /* deleted since */ }
   }
   return out;

@@ -3,8 +3,10 @@ import type { Film, FilmEvent, Lang } from '../film/types.ts';
 import { Director } from './camera.ts';
 import { City } from './city.ts';
 import { drawSkyline } from './skyline.ts';
-import { captions, clamp, lastBefore, verdictAt } from './state.ts';
-import { clock, duration, summary, words } from './text.ts';
+import { Bubbles } from './bubbles.ts';
+import { KERB } from './campus.ts';
+import { clamp, lastBefore, verdictAt } from './state.ts';
+import { clock, duration, summary, team, words } from './text.ts';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const film = JSON.parse($('film').textContent!) as Film;
@@ -18,27 +20,35 @@ for (const key of ['accent', 'ink', 'paper']) { const c = hex(key); if (c) docum
 document.documentElement.lang = lang;
 
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
-const lines = captions(film.events);
+const verdicts = film.events.filter((e) => e.v === 'pass' || e.v === 'fail');
 const ui = {
   stage: $('stage'), canvas: $<HTMLCanvasElement>('view'), board: $('board'), start: $<HTMLButtonElement>('start'),
   play: $<HTMLButtonElement>('play'), speed: $<HTMLButtonElement>('speed'), full: $<HTMLButtonElement>('full'),
   previous: $<HTMLButtonElement>('previous'), next: $<HTMLButtonElement>('next'),
   seek: $<HTMLInputElement>('seek'), skyline: $<HTMLCanvasElement>('skyline'),
-  chapter: $('chapter'), clock: $('time'), sign: $('sign'), what: $('what'), name: $('name'), detail: $('detail'), live: $('live'),
+  chapter: $('chapter'), clock: $('time'), sign: $('sign'), live: $('live'),
 };
 
 function boot() {
   let renderer: WebGLRenderer;
   try {
-    renderer = new WebGLRenderer({ canvas: ui.canvas, antialias: true, alpha: true, powerPreference: 'high-performance' });
+    renderer = new WebGLRenderer({ canvas: ui.canvas, antialias: true, alpha: true, powerPreference: 'high-performance', preserveDrawingBuffer: query.has('still') });
   } catch {
     $('facts').textContent = text.noWebgl;
     ui.start.hidden = true;
     document.body.classList.add('no-webgl');
     return;
   }
-  const city = new City(film, accent, renderer);
-  const director = new Director(film, city.state.radius, calm);
+  const city = new City(film, accent, renderer, lang);
+  const director = new Director(film, city.radius, city.center, (e) => {
+    if (e.f !== undefined) {
+      const { house, level } = city.campus.rooms[e.f]!;
+      const h = city.campus.houses[house]!;
+      return { x: h.x, y: KERB + 1 + level * 1.8, z: h.z + 1, zoom: e.a === 'read' ? 0.7 : 1 };
+    }
+    return { x: 0, y: 1.8, z: e.a === 'delegate' ? -1.6 : -3, zoom: e.a === 'delegate' ? 0.95 : 0.6 };
+  }, calm);
+  const bubbles = new Bubbles($('bubbles'), film, city.crew, lang);
 
   let t = film.length;
   let playing = false;
@@ -48,7 +58,6 @@ function boot() {
   let last = 0;
   let onScreen = true;
   let shown: FilmEvent | undefined | null = null;
-  let shownKey = '';
   let slide = 0;
 
   // With reduced motion the film becomes a slide show: the end of each chapter, and each test result.
@@ -77,7 +86,7 @@ function boot() {
     const poster = !ui.board.hidden && !document.body.classList.contains('still');
     director.shift = poster ? (wide ? { x: 0.17, y: 0 } : { x: 0, y: 0.2 }) : { x: 0, y: 0 };
     director.update(t);
-    city.update(t, director.camera.position.length());
+    city.update(t, director.distance);
     renderer.render(city.scene, director.camera);
     const { top, horizon } = city.sky;
     ui.stage.style.background = `linear-gradient(#${top.getHexString()}, #${horizon.getHexString()} 62%)`;
@@ -89,26 +98,20 @@ function boot() {
     if (ui.chapter.textContent !== chapter) ui.chapter.textContent = chapter;
     ui.seek.setAttribute('aria-valuetext', `${Math.round(t)} s, ${film.chapters[c]?.title ?? ''}`);
     ui.clock.textContent = clock(city.state.realTime(t));
-    caption();
+    bubbles.update(t, director.camera, ui.stage.clientWidth, ui.stage.clientHeight, poster);
+    sign();
   }
 
-  function caption() {
-    const e = t > film.length - 3 ? undefined : lines[lastBefore(lines, t)]?.event;
-    const known = e?.a === 'test' && t >= verdictAt(e);
-    const key = String(known);
-    if (e === shown && key === shownKey) return;
-    shown = e; shownKey = key;
-    ui.sign.hidden = !e;
-    if (!e) return;
-    const verdict = known && e.v !== 'unknown' ? e.v : undefined;
-    ui.sign.dataset.kind = verdict ?? (e.x ? 'fail' : e.a);
-    const path = e.f === undefined ? '' : film.lots[e.f]!.name ?? '';
-    const cut = path.lastIndexOf('/') + 1;
-    ui.what.textContent = (e.s ? `${text.sub}: ` : '') + (verdict ? text[verdict] : e.x ? text.failed : text[e.a]);
-    ui.name.textContent = path.slice(cut);
-    const change = [e.add ? `+${e.add}` : '', e.del ? `−${e.del}` : ''].filter(Boolean).join(' ');
-    ui.detail.textContent = [path.slice(0, cut), change].filter(Boolean).join('  ');
-    if (verdict) ui.live.textContent = text[verdict];
+  /** The big sign is for test results only. Everything else is said by the figures. */
+  function sign() {
+    const e = verdicts.findLast((v) => verdictAt(v) <= t);
+    const show = e && t < e.t + e.d + 0.5 && t < film.length - 3 ? e : undefined;
+    if (show === shown) return;
+    shown = show;
+    ui.sign.hidden = !show;
+    if (!show) return;
+    ui.sign.dataset.kind = show.v;
+    ui.sign.textContent = ui.live.textContent = show.v === 'pass' ? text.pass : text.fail;
   }
 
   let timer = 0;
@@ -161,7 +164,8 @@ function boot() {
     renderer.setPixelRatio(Math.min(2, devicePixelRatio || 1));
     renderer.setSize(w, h, false);
     director.resize(w, h);
-    request();
+    // A photo cannot wait for the next animation frame.
+    if (query.has('still')) render(); else request();
   }
 
   ui.start.onclick = play;
@@ -222,7 +226,7 @@ function boot() {
 
 $('clock-label').textContent = text.real;
 $('title').textContent = film.title;
-$('facts').textContent = summary(film.events, lang);
+$('facts').textContent = [team(film, lang), summary(film.events, lang)].filter(Boolean).join(' ');
 $('span').textContent = lang === 'de'
   ? `${duration(film.real, lang)} Arbeit in ${Math.round(film.length)} Sekunden.`
   : `${duration(film.real, lang)} of work in ${Math.round(film.length)} seconds.`;

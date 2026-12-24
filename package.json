@@ -1,7 +1,7 @@
 {
   "name": "cranelapse",
   "version": "0.1.0",
-  "description": "Turn a Claude Code session into a 3D construction time-lapse of your repo. One HTML file, fully local.",
+  "description": "Turn a Claude Code session into a tiny 3D company at work: subagents, tasks and files as a city. One HTML file, fully local.",
   "license": "MIT",
   "type": "module",
   "bin": {
@@ -27,7 +27,7 @@
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "check": "pnpm typecheck && pnpm build && pnpm test",
-    "demo": "pnpm build && node scripts/make-demo-session.mjs && node dist/cli.js examples/demo-session.jsonl --title \"A cart bug, fixed\" --no-backdrop --no-open -o examples/demo.html"
+    "demo": "pnpm build && node scripts/make-demo-session.mjs && node dist/cli.js examples/demo-session.jsonl --title \"The bakery gets a loyalty app\" --tasks --no-backdrop --no-open -o examples/demo.html"
   },
   "devDependencies": {
     "@fontsource-variable/mona-sans": "^5.3.1",

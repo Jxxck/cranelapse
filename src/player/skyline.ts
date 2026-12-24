@@ -1,12 +1,13 @@
 import type { Film, FilmEvent } from '../film/types.ts';
 import { captions, clamp } from './state.ts';
 
-const COLOR = { read: '#6f93ff', edit: '#f2b632', create: '#ffd777', pass: '#3ecf6f', fail: '#ff5545', other: '#8b93a3' };
+const COLOR = { read: '#6f93ff', edit: '#f2b632', create: '#ffd777', pass: '#3ecf6f', fail: '#ff5545', other: '#8b93a3', hand: '#e58f72' };
 
 function look(e: FilmEvent): { color: string; height: number } {
   if (e.v === 'fail' || e.x) return { color: COLOR.fail, height: e.v ? 1 : 0.55 };
   if (e.v === 'pass') return { color: COLOR.pass, height: 1 };
   if (e.a === 'create' || e.a === 'edit') return { color: COLOR[e.a], height: clamp(0.3 + Math.sqrt((e.add ?? 0) + (e.del ?? 0)) / 14, 0.3, 0.9) };
+  if (e.a === 'delegate' || e.a === 'report') return { color: COLOR.hand, height: 0.5 };
   if (e.a === 'read') return { color: COLOR.read, height: 0.22 };
   return { color: COLOR.other, height: 0.14 };
 }

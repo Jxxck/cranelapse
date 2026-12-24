@@ -23,7 +23,8 @@ export class Sky {
   private fog = new Fog('#ffffff', 10, 100);
   private other = new Color();
 
-  constructor(scene: Scene, private radius: number) {
+  constructor(scene: Scene, private radius: number, center: { x: number; z: number }) {
+    this.sun.target.position.set(center.x, 0, center.z);
     const s = this.sun;
     s.castShadow = true;
     s.shadow.mapSize.set(2048, 2048);
@@ -56,7 +57,7 @@ export class Sky {
     const height = Math.max(0.1, Math.sin(day * Math.PI) * 0.95 + 0.12);
     const angle = mix(-1.9, 1.5, day);
     const d = this.radius * 4 + 8;
-    this.sun.position.set(Math.sin(angle), height, Math.cos(angle) * 0.75).normalize().multiplyScalar(d);
+    this.sun.position.set(Math.sin(angle), height, Math.cos(angle) * 0.75).normalize().multiplyScalar(d).add(this.sun.target.position);
     this.fog.color.copy(this.horizon);
     this.fog.near = cameraDistance + this.radius * 1.2;
     this.fog.far = cameraDistance + this.radius * 9;

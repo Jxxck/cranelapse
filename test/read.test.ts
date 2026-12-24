@@ -80,3 +80,33 @@ describe('session log', () => {
     expect(t.events[0]).toMatchObject({ action: 'read', failed: true });
   });
 });
+
+describe('helpers', () => {
+  it('connects tasks, helpers and answers', () => {
+    const s = session('/p');
+    s.prompt('go');
+    s.launch('a', 'Explore', 'look');
+    s.launch('b', 'my-secret-agent', 'build');
+    s.as('b', () => { s.launch('c', 'Plan', 'deeper'); s.write('x.ts', 5); });
+    s.as('a', () => { s.read('y.ts', 5); });
+    s.agentDone('a'); s.agentDone('c'); s.agentDone('b', 'failed');
+    s.background('t', 'npm test', 'tests'); s.taskDone('t');
+    s.tool('SendMessage', { to: 'a', message: 'x' }, 'ok');
+    s.agentDone('a');
+    const reader = new LogReader();
+    s.lines.forEach((l) => reader.add(l));
+    const t = reader.timeline();
+    expect(t.workers.map((w) => [w.kind, w.role, w.by])).toEqual([['agent', 'Explore', undefined], ['agent', undefined, undefined], ['agent', 'Plan', 1], ['task', undefined, undefined]]);
+    const steps = t.events.map((e) => `${e.who ?? 'main'} ${e.action}${e.to === undefined ? '' : ` ${e.to}`}${e.verdict ? ` ${e.verdict}` : ''}${e.failed ? ' failed' : ''}`);
+    expect(steps).toEqual(['main delegate 0', 'main delegate 1', '1 delegate 2', '1 create', '0 read', '0 report', '2 report', '1 report failed',
+      'main delegate 3', '3 test pass', '3 report', 'main delegate 0', '0 report']);
+  });
+
+  it('copes with old logs that only mark rows as a side chain', () => {
+    const s = session('/p');
+    s.prompt('go'); s.as('old', () => s.read('y.ts', 5));
+    const reader = new LogReader();
+    s.lines.forEach((l) => { const row = JSON.parse(l); delete row.agentId; reader.add(JSON.stringify(row)); });
+    expect(reader.timeline().events.map((e) => [e.action, e.who])).toEqual([['delegate', undefined], ['read', 0]]);
+  });
+});

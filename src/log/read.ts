@@ -1,7 +1,7 @@
-import { createReadStream, existsSync, readdirSync } from 'node:fs';
+import { createReadStream, existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
-import type { Timeline, TimelineEvent, TimelineFile, Action } from '../film/types.ts';
+import type { Timeline, TimelineEvent, TimelineFile, Action, Worker } from '../film/types.ts';
 import { classifyCommand, judgeTest } from './verdict.ts';
 
 /**
@@ -65,13 +65,27 @@ function resultText(content: unknown): string {
   return '';
 }
 
-interface Call { name: string; input: Json; sub: boolean }
+interface Call { id: string; at: number; name: string; input: Json; agent: string | undefined }
+
+/** What Claude Code notes next to a subagent's log. */
+export interface AgentMeta { toolUseId?: string; agentType?: string; isBuiltIn?: boolean; description?: string }
+
+/** Event with the log's own ids. They are resolved to worker numbers at the end and never leave this file. */
+interface RawEvent extends TimelineEvent { agent?: string | undefined; job?: string }
+interface Job { kind: Worker['kind']; at: number; agent: string | undefined; role?: string | undefined; title?: string | undefined; action?: Action; reports: { at: number; failed: boolean; code?: number }[] }
+
+const BUILT_IN = new Set(['Explore', 'Plan', 'general-purpose', 'claude']);
 
 export class LogReader {
   private files: TimelineFile[] = [];
   private known: boolean[] = [];
   private byPath = new Map<string, number>();
-  private events: TimelineEvent[] = [];
+  private events: RawEvent[] = [];
+  /** Everything handed out, by the id of the tool call that did it. */
+  private jobs = new Map<string, Job>();
+  /** Agent id or background task id to tool call id. */
+  private jobOf = new Map<string, string>();
+  private metas = new Map<string, AgentMeta>();
   private prompts: number[] = [];
   private calls = new Map<string, Call>();
   private seen = new Set<string>();
@@ -83,11 +97,20 @@ export class LogReader {
   /** The project folder: the first working directory the log mentions. */
   get projectRoot(): string | undefined { return this.root; }
 
+  /** Tells the reader which tool call started an agent. */
+  meet(agentId: string, meta: AgentMeta): void {
+    this.metas.set(agentId, meta);
+    if (meta.toolUseId) this.jobOf.set(agentId, meta.toolUseId);
+  }
+
   add(line: string): void {
-    if (!line.trim()) return;
-    let row: Json | undefined;
-    try { row = obj(JSON.parse(line)); } catch { return; } // half-written last line of a live session
-    if (!row || (row.type !== 'user' && row.type !== 'assistant')) return;
+    const row = parse(line);
+    if (row) this.addRow(row);
+  }
+
+  addRow(row: Json): void {
+    this.notice(row);
+    if ((row.type !== 'user' && row.type !== 'assistant')) return;
 
     // Resumed sessions repeat rows.
     const id = str(row.uuid);
@@ -97,6 +120,7 @@ export class LogReader {
     const at = Date.parse(str(row.timestamp) ?? '');
     if (Number.isNaN(at)) return;
     const content = obj(row.message)?.content;
+    const agent = str(row.agentId) ?? (row.isSidechain ? 'sidechain' : undefined);
 
     if (row.type === 'assistant') {
       if (!Array.isArray(content)) return;
@@ -105,7 +129,8 @@ export class LogReader {
         const callId = str(block?.id);
         const name = str(block?.name);
         if (block?.type !== 'tool_use' || !callId || !name) continue;
-        this.calls.set(callId, { name, input: obj(block.input) ?? {}, sub: !!row.isSidechain });
+        this.calls.set(callId, { id: callId, at, name, input: obj(block.input) ?? {}, agent });
+        if (name === 'Agent' || name === 'Task') this.launch(this.calls.get(callId)!);
       }
       return;
     }
@@ -122,10 +147,31 @@ export class LogReader {
     }
   }
 
+  private launch(call: Call): void {
+    const type = str(call.input.subagent_type);
+    this.jobs.set(call.id, { kind: 'agent', at: call.at, agent: call.agent, role: type && BUILT_IN.has(type) ? type : undefined, title: str(call.input.description), reports: [] });
+    this.events.push({ at: call.at, action: 'delegate', agent: call.agent, job: call.id });
+  }
+
+  /** Background work reports back in a note from the CLI. Only the id, the status and the exit code are read. */
+  private notice(row: Json): void {
+    const text = row.type === 'queue-operation' && row.operation === 'enqueue' ? str(row.content)
+      : row.type === 'attachment' ? str(obj(row.attachment)?.prompt)
+      : row.type === 'user' ? str(obj(row.message)?.content) : undefined;
+    if (!text?.startsWith('<task-notification>')) return;
+    const at = Date.parse(str(row.timestamp) ?? '');
+    const id = /<tool-use-id>([^<]+)</.exec(text)?.[1] ?? this.jobOf.get(/<task-id>([^<]+)</.exec(text)?.[1] ?? '');
+    const status = /<status>([^<]+)</.exec(text)?.[1];
+    const job = id === undefined ? undefined : this.jobs.get(id);
+    if (!job || !status || Number.isNaN(at)) return;
+    const code = /\(exit code (\d+)\)/.exec(text)?.[1];
+    job.reports.push({ at, failed: status !== 'completed' || (code !== undefined && code !== '0'), ...(code !== undefined && { code: Number(code) }) });
+  }
+
   private finish(call: Call, at: number, block: Json, result: Json | undefined): void {
     const failed = block.is_error === true;
     const push = (action: Action, more: Partial<TimelineEvent> = {}) =>
-      this.events.push({ at, action, ...(failed && { failed }), ...(call.sub && { sub: true }), ...more });
+      this.events.push({ at, action, ...(failed && { failed }), ...(call.agent && { agent: call.agent }), ...more });
     const { input } = call;
 
     switch (call.name) {
@@ -153,6 +199,13 @@ export class LogReader {
       case 'Bash': case 'PowerShell': {
         const command = str(input.command) ?? '';
         const action = classifyCommand(command);
+        const taskId = str(result?.backgroundTaskId);
+        if (taskId) {
+          this.jobOf.set(taskId, call.id);
+          this.jobs.set(call.id, { kind: 'task', at: call.at, agent: call.agent, title: str(input.description), action, reports: [] });
+          this.events.push({ at: call.at, action: 'delegate', agent: call.agent, job: call.id });
+          return;
+        }
         if (action !== 'test') { push(action); return; }
         const output = [str(result?.stdout), str(result?.stderr), resultText(block.content)].filter(Boolean).join('\n');
         const verdict = judgeTest(command, output, failed);
@@ -164,7 +217,18 @@ export class LogReader {
         if (call.name !== 'ToolSearch') push('search');
         return;
       case 'WebFetch': case 'WebSearch': push('web'); return;
-      case 'Agent': case 'Task': push('delegate'); return;
+      case 'Agent': case 'Task': {
+        const agentId = str(result?.agentId);
+        if (agentId) this.jobOf.set(agentId, call.id);
+        if (result?.isAsync === true || result?.status === 'async_launched') return;
+        this.jobs.get(call.id)?.reports.push({ at, failed });
+        return;
+      }
+      case 'SendMessage': {
+        const job = this.jobOf.get(str(input.to) ?? '');
+        if (job && !failed) this.events.push({ at: call.at, action: 'delegate', agent: call.agent, job });
+        return;
+      }
     }
   }
 
@@ -226,30 +290,112 @@ export class LogReader {
     return [...hits];
   }
 
+  /** Replaces log ids with worker numbers and adds the moments when work comes back. */
+  private crew(): { events: TimelineEvent[]; workers: Worker[] } {
+    const raw = [...this.events];
+    // Older logs name an agent only in its own rows. It still gets a worker.
+    for (const e of this.events) {
+      if (!e.agent || this.jobs.has(this.jobOf.get(e.agent) ?? '')) continue;
+      this.jobOf.set(e.agent, e.agent);
+      this.jobs.set(e.agent, { kind: 'agent', at: e.at, agent: undefined, reports: [] });
+      raw.push({ at: e.at - 1, action: 'delegate', job: e.agent });
+    }
+    const order = [...this.jobs].sort((a, b) => a[1].at - b[1].at);
+    const index = new Map(order.map(([id], i) => [id, i]));
+    const who = (agent: string | undefined) => (agent === undefined ? undefined : index.get(this.jobOf.get(agent) ?? ''));
+
+    for (const [agentId, meta] of this.metas) {
+      const job = this.jobs.get(this.jobOf.get(agentId) ?? '');
+      if (job && meta.isBuiltIn === true) job.role ??= meta.agentType;
+      if (job) job.title ??= meta.description;
+    }
+    for (const [id, job] of order) {
+      const me = index.get(id)!;
+      const own = this.events.filter((e) => who(e.agent) === me).map((e) => e.at);
+      const briefed = this.events.filter((e) => e.job === id).map((e) => e.at);
+      let last = -Infinity;
+      // The same note can be in the log up to three times. A second report counts only after new work.
+      for (const r of job.reports.sort((a, b) => a.at - b.at)) {
+        if (last !== -Infinity && ![...own, ...briefed].some((at) => at > last && at <= r.at)) continue;
+        last = r.at;
+        // An agent's last tool result can carry the same or a later stamp than its report.
+        const at = Math.max(r.at, ...own.filter((o) => o - r.at < 1000));
+        if (job.action === 'test' && r.code !== undefined) raw.push({ at, action: 'test', job: id, verdict: r.failed ? 'fail' : 'pass', who: me });
+        raw.push({ at, action: 'report', who: me, ...(r.failed && { failed: true }) });
+      }
+    }
+    const events = raw.map(({ agent, job, ...e }): TimelineEvent => {
+      const actor = e.who ?? who(agent);
+      const to = e.action === 'delegate' && job !== undefined ? index.get(job) : undefined;
+      return { ...e, ...(actor !== undefined && { who: actor }), ...(to !== undefined && { to }) };
+    }).sort((a, b) => a.at - b.at);
+    const workers = order.map(([, job]): Worker => {
+      const by = who(job.agent);
+      return {
+        kind: job.kind, ...(job.role && { role: job.role }), ...(job.title && { title: job.title }),
+        ...(by !== undefined && { by }), ...(job.action && { action: job.action }),
+      };
+    });
+    return { events, workers };
+  }
+
   timeline(): Timeline {
-    const events = this.events.sort((a, b) => a.at - b.at);
+    const { events, workers } = this.crew();
     const start = Math.min(events[0]?.at ?? Infinity, this.prompts[0] ?? Infinity);
     const end = events.at(-1)?.at ?? start;
     return {
       files: this.files,
       events: events.map((e) => ({ ...e, at: e.at - start })),
       prompts: this.prompts.sort((a, b) => a - b).map((p) => p - start),
+      workers,
       durationMs: Number.isFinite(start) ? end - start : 0,
       outside: this.outside,
     };
   }
 }
 
-/** Reads a session file and the logs of its subagents, which sit in a folder next to it. */
+function parse(line: string): Json | undefined {
+  if (!line.trim()) return undefined;
+  try { return obj(JSON.parse(line)); } catch { return undefined; } // half-written last line of a live session
+}
+
+/** One log file, row by row. `at` never runs backwards, so files can be merged by time. */
+async function* rows(path: string): AsyncGenerator<{ at: number; row: Json }> {
+  let at = 0;
+  for await (const line of createInterface({ input: createReadStream(path, 'utf8'), crlfDelay: Infinity })) {
+    const row = parse(line);
+    if (!row) continue;
+    const stamp = Date.parse(str(row.timestamp) ?? '');
+    if (stamp > at) at = stamp;
+    yield { at, row };
+  }
+}
+
+/**
+ * Reads a session file and the logs of its subagents, which sit in a folder next to it.
+ * The files are merged by time, so a failing test can blame what a subagent just edited.
+ */
 export async function readSession(file: string): Promise<{ timeline: Timeline; root: string | undefined }> {
   const reader = new LogReader();
-  const feed = async (path: string) => {
-    for await (const line of createInterface({ input: createReadStream(path, 'utf8'), crlfDelay: Infinity })) reader.add(line);
-  };
-  await feed(file);
+  const paths = [file];
   const dir = join(file.replace(/\.jsonl$/, ''), 'subagents');
   if (existsSync(dir)) {
-    for (const name of readdirSync(dir).sort()) if (/^agent-.*\.jsonl$/.test(name)) await feed(join(dir, name));
+    for (const name of readdirSync(dir).sort()) {
+      const id = /^agent-(.*?)(\.meta\.json|\.jsonl)$/.exec(name);
+      if (id?.[2] === '.jsonl') paths.push(join(dir, name));
+      else if (id) {
+        const meta = parse(readFileSync(join(dir, name), 'utf8').replace(/\n/g, ' '));
+        if (meta) reader.meet(id[1]!, { toolUseId: str(meta.toolUseId)!, agentType: str(meta.agentType)!, isBuiltIn: meta.isBuiltIn === true, description: str(meta.description)! });
+      }
+    }
+  }
+  const streams = await Promise.all(paths.map(async (path) => { const it = rows(path); return { it, head: await it.next() }; }));
+  for (;;) {
+    let first: (typeof streams)[number] | undefined;
+    for (const s of streams) if (!s.head.done && (!first || s.head.value.at < first.head.value!.at)) first = s;
+    if (!first) break;
+    reader.addRow(first.head.value!.row);
+    first.head = await first.it.next();
   }
   return { timeline: reader.timeline(), root: reader.projectRoot };
 }

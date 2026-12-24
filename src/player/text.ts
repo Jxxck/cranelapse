@@ -1,20 +1,22 @@
-import type { FilmEvent, Lang } from '../film/types.ts';
+import type { Film, FilmEvent, Lang, Worker } from '../film/types.ts';
 
 const en = {
-  play: 'Play', pause: 'Pause', watch: 'Watch the build', again: 'Watch again', speed: 'Speed', timeline: 'Timeline',
+  play: 'Play', pause: 'Pause', watch: 'Watch the team', again: 'Watch again', speed: 'Speed', timeline: 'Timeline',
   previous: 'Previous chapter', next: 'Next chapter', fullscreen: 'Full screen',
   noWebgl: 'This film needs WebGL. Turn on hardware acceleration or try another browser.',
-  read: 'Reading', edit: 'Building on', create: 'New building:', search: 'Searching the code', test: 'Running the tests',
+  read: 'Reading', edit: 'Building on', create: 'New floor:', search: 'Searching the code', test: 'Running the tests',
   pass: 'Tests passed', fail: 'Tests failed', build: 'Running a build', commit: 'Committing the work', command: 'Running a command',
-  web: 'Looking something up online', delegate: 'Calling in a subagent', failed: 'That did not work', sub: 'Subagent', real: 'Session time',
+  web: 'Looking something up online', delegate: 'Handing out a task', report: 'Handing in the result', failed: 'That did not work',
+  main: 'Main chat', agent: 'Subagent', task: 'Background task', onMyWay: 'On it', real: 'Session time',
 };
 const de: typeof en = {
-  play: 'Abspielen', pause: 'Pause', watch: 'Baustelle ansehen', again: 'Noch mal ansehen', speed: 'Tempo', timeline: 'Zeitleiste',
+  play: 'Abspielen', pause: 'Pause', watch: 'Team zusehen', again: 'Noch mal ansehen', speed: 'Tempo', timeline: 'Zeitleiste',
   previous: 'Voriges Kapitel', next: 'Nächstes Kapitel', fullscreen: 'Vollbild',
   noWebgl: 'Dieser Film braucht WebGL. Schalte die Hardwarebeschleunigung ein oder nimm einen anderen Browser.',
-  read: 'Liest', edit: 'Baut an', create: 'Neues Gebäude:', search: 'Durchsucht den Code', test: 'Tests laufen',
+  read: 'Liest', edit: 'Baut an', create: 'Neue Etage:', search: 'Durchsucht den Code', test: 'Tests laufen',
   pass: 'Tests bestanden', fail: 'Tests fehlgeschlagen', build: 'Baut das Projekt', commit: 'Sichert die Arbeit im Commit', command: 'Führt einen Befehl aus',
-  web: 'Schlägt etwas online nach', delegate: 'Holt einen Subagenten dazu', failed: 'Das hat nicht geklappt', sub: 'Subagent', real: 'Session-Zeit',
+  web: 'Schlägt etwas online nach', delegate: 'Verteilt eine Aufgabe', report: 'Gibt das Ergebnis ab', failed: 'Das hat nicht geklappt',
+  main: 'Hauptchat', agent: 'Subagent', task: 'Hintergrundaufgabe', onMyWay: 'Bin dran', real: 'Session-Zeit',
 };
 export const words = { en, de };
 
@@ -29,6 +31,36 @@ export function clock(seconds: number): string {
   const s = Math.floor(seconds);
   const two = (n: number) => String(n).padStart(2, '0');
   return `${Math.floor(s / 3600)}:${two(Math.floor(s / 60) % 60)}:${two(s % 60)}`;
+}
+
+const count = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+
+/** What a helper did, in the few words that fit over its head. */
+export function results(events: FilmEvent[], worker: Worker, lang: Lang): string {
+  const files = (a: string[]) => new Set(events.filter((e) => a.includes(e.a) && !e.x && e.f !== undefined).map((e) => e.f)).size;
+  const read = files(['read']);
+  const changed = files(['edit', 'create']);
+  const test = events.findLast((e) => e.v === 'pass' || e.v === 'fail')?.v as 'pass' | 'fail' | undefined;
+  const parts = [
+    read && !changed ? (lang === 'de' ? `${count(read, 'Datei', 'Dateien')} gelesen` : `${count(read, 'file', 'files')} read`) : '',
+    changed ? (lang === 'de' ? `${count(changed, 'Datei', 'Dateien')} geändert` : `${count(changed, 'file', 'files')} changed`) : '',
+    test ? words[lang][test] : '',
+  ].filter(Boolean);
+  return parts.join(', ') || (worker.kind === 'task' ? (lang === 'de' ? 'Fertig' : 'Finished') : lang === 'de' ? 'Aufgabe erledigt' : 'Task done');
+}
+
+export const waiting = (n: number, lang: Lang) => (lang === 'de' ? `Wartet auf ${count(n, 'Antwort', 'Antworten')}` : `Waiting for ${count(n, 'answer', 'answers')}`);
+
+/** Second line of the poster: who worked. Empty if the main chat was alone. */
+export function team(film: Film, lang: Lang): string {
+  const agents = film.workers.filter((w) => w.kind === 'agent').length;
+  const tasks = film.workers.length - agents;
+  const parts = [
+    agents ? (lang === 'de' ? count(agents, 'Subagent', 'Subagenten') : count(agents, 'subagent', 'subagents')) : '',
+    tasks ? (lang === 'de' ? count(tasks, 'Hintergrundaufgabe', 'Hintergrundaufgaben') : count(tasks, 'background task', 'background tasks')) : '',
+  ].filter(Boolean);
+  if (!parts.length) return '';
+  return lang === 'de' ? `Mit dabei: ${parts.join(' und ')}.` : `With the help of ${parts.join(' and ')}.`;
 }
 
 /** One line for the poster: what happened, in plain words. */

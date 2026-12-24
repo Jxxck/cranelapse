@@ -1,5 +1,4 @@
 import { basename } from 'node:path/posix';
-import { layoutCity, type CityFile } from './layout.ts';
 import { INTRO, OUTRO } from './timing.ts';
 import type { Chapter, Film, FilmEvent, Lang, Timeline, TimelineEvent } from './types.ts';
 
@@ -10,9 +9,11 @@ export interface DirectOptions {
   maxSeconds: number;
   /** Names for the chapters, in order. */
   chapterTitles?: string[];
-  /** Untouched files, shown as nameless buildings. */
-  backdrop?: { path: string; lines: number }[];
+  /** Line counts of untouched files, shown as nameless buildings. */
+  backdrop?: number[];
   rename?: (path: string) => string;
+  /** Keep the short task descriptions of subagents and background commands. */
+  taskTitles?: boolean;
 }
 
 const CHAPTER_PAUSE = 1.1;
@@ -24,6 +25,9 @@ function pace(e: TimelineEvent): { seconds: number; key: boolean } {
     if (e.verdict === 'pass') return { seconds: 2.8, key: true };
     return { seconds: 1, key: false };
   }
+  // Handovers are the plot of a session with subagents, so they stay visible in long ones too.
+  if (e.action === 'delegate') return { seconds: 1.3, key: true };
+  if (e.action === 'report') return { seconds: 1.5, key: true };
   if (e.failed) return { seconds: 1.1, key: false };
   switch (e.action) {
     case 'create': return { seconds: 1.5, key: false };
@@ -38,12 +42,6 @@ function pace(e: TimelineEvent): { seconds: number; key: boolean } {
 export function direct(timeline: Timeline, options: DirectOptions): Film {
   const rename = options.rename ?? ((p: string) => p);
   const names = timeline.files.map((f) => rename(f.path));
-  const cityFiles: CityFile[] = [
-    ...timeline.files.map((f, i) => ({ path: names[i]!, lines: f.startLines, touched: true })),
-    ...(options.backdrop ?? []).map((f) => ({ path: rename(f.path), lines: f.lines, touched: false })),
-  ];
-  const { plates, lots } = layoutCity(cityFiles);
-
   // Every prompt that led to work opens a chapter.
   const starts: number[] = [];
   timeline.prompts.forEach((at, i) => {
@@ -95,7 +93,8 @@ export function direct(timeline: Timeline, options: DirectOptions): Film {
     if (e.failed) event.x = 1;
     if (e.verdict) event.v = e.verdict;
     if (e.blames?.length) event.b = e.blames;
-    if (e.sub) event.s = 1;
+    if (e.who !== undefined) event.w = e.who;
+    if (e.to !== undefined) event.o = e.to;
     events.push(event);
     t += d;
   });
@@ -106,8 +105,21 @@ export function direct(timeline: Timeline, options: DirectOptions): Film {
     lang: options.lang,
     length: round(t + OUTRO),
     real: Math.round(timeline.durationMs / 1000),
-    plates, lots, events, chapters,
+    files: timeline.files.map((f, i) => ({ name: names[i]!, lines: f.startLines })),
+    rest: options.backdrop ?? [],
+    events, chapters,
+    workers: timeline.workers.map(({ title, ...w }) => ({ ...w, ...(options.taskTitles && title && { title: redact(title) }) })),
   };
+}
+
+/** Task descriptions are free text, so anything that looks like a key or a full path is struck out. */
+export function redact(text: string): string {
+  return text
+    .replace(/\b(sk|pk|rk|ghp|gho|ghs|github_pat|glpat|xox[a-z]|AKIA|AIza|eyJ)[\w.\-]{8,}/g, '•••')
+    .replace(/[\w.+-]+@[\w-]+\.[\w.]+/g, '•••')
+    .replace(/(^|\s)(~|[a-z]:)?[\\/][\w.\-]+[\\/]\S*/gi, '$1•••')
+    .replace(/\b(?=\w*\d)(?=\w*[a-z])\w{24,}\b/gi, '•••')
+    .replace(/\s+/g, ' ').trim().slice(0, 70);
 }
 
 const round = (n: number) => Math.round(n * 1000) / 1000;

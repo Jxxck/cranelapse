@@ -1,8 +1,8 @@
 # Cranelapse
 
-**Your Claude Code session as a 3D construction time-lapse.** The repo is a city, every file is a building. Watch the AI read, build, break the tests and fix them, in about a minute.
+**Your Claude Code session as a small company at work.** The main chat runs the headquarters, subagents are little builders, every folder is an office building and every file is a floor. Watch tasks go out, floors go up, tests break and answers come back, in about a minute.
 
-![A city under construction: cranes add floors to buildings, failing tests turn some of them red, then the tests pass and every window lights up](docs/demo.gif)
+![Small block figures in hard hats collect tasks at a headquarters, walk into office buildings, add new floors with a crane and bring their results back](docs/demo.gif)
 
 > Cranelapse is not on npm yet. Until it is, build it from source as shown under [Development](#development) and run `node dist/cli.js` instead of `npx cranelapse`.
 
@@ -16,14 +16,20 @@ Pick a session, and the film opens in your browser. It is one HTML file of about
 
 | In the session | In the city |
 | --- | --- |
-| A folder | A district |
-| A file | A building, taller with more lines |
-| Reading a file | A beam of light on the building |
-| Editing a file | A crane swings over and the building grows or shrinks |
-| A failing test run | The lights go out, and the files changed since the last green run glow red |
-| A passing test run | A green wave crosses the city and the windows light up |
+| The main chat | The boss with the white helmet in the headquarters |
+| A subagent | A figure that collects its task there, walks to work and brings the result back |
+| A subagent of a subagent | A figure that gets its task from another figure |
+| A background command | A grey figure at the machines next door |
+| A folder | An office building |
+| A file | A floor, taller with more lines |
+| A new file | A crane sets a new floor on the roof |
+| Reading or editing a file | Someone goes in and works on that floor |
+| A failing test run | The lights go out, and the floors involved turn red |
+| A passing test run | A green wave crosses the city and everyone jumps |
 | One prompt | One chapter on the timeline |
-| The whole session | One day on the site, from morning to night |
+| The whole session | One day, from morning to night |
+
+A bubble over each head says what that figure is doing. When many work at once, the most recent ones speak.
 
 Long waits are cut, so an hour of work fits into 75 seconds. The clock at the top right shows the real time.
 
@@ -33,13 +39,15 @@ Space plays and pauses, the arrow keys jump three seconds, and dragging turns th
 
 Session logs contain your code, your prompts, command output and sometimes keys. Cranelapse copies none of that. It picks the few fields it needs and ignores everything else:
 
-- **In the film:** file names relative to the project, the kind of action, times, line counts, and whether tests passed.
-- **Never in the film:** prompts, code, commands, output, absolute paths, or files outside the project.
+- **In the film:** file names relative to the project, the kind of action, times, line counts, whether tests passed, and who worked for whom.
+- **Never in the film:** prompts, answers, code, commands, output, absolute paths, or files outside the project.
 - **Nothing is uploaded.** The tool makes no network requests, and the exported page forbids them with a content security policy.
+
+Subagents have short task titles such as "Build the stamp API". They are free text, so they stay out until you add `--tasks`. Even then, anything that looks like a key, an email address or a full path is struck out, but read them before you share. Names of your own agent types are never shown.
 
 File names can give something away too. `--anonymize` replaces every file and folder name with a random word and keeps only the extension. Titles you type yourself with `--title` and `--chapters` appear as written.
 
-Files that git tracks but the session never touched stand in the background as grey blocks without names. `--no-backdrop` leaves them out.
+Files that git tracks but the session never touched stand in the background as a grey neighbourhood without names. `--no-backdrop` leaves them out.
 
 ## Options
 
@@ -52,6 +60,7 @@ cranelapse <id | file.jsonl>  take this one
     --still <file>            also write a PNG of the finished city (needs Chrome)
     --no-open                 don't open the browser
     --title <text>            title of the film
+    --tasks                   show the short task titles of subagents
     --chapters <a|b>          chapter names, separated by |
     --seconds <n>             longest film, 15 to 600 (default: 75)
     --lang <en|de>            language of the player
@@ -81,12 +90,13 @@ The film waits for a click, leaves the wheel and vertical swipes to your page, a
 ## Good to know
 
 - Test runs are recognised by their command, such as `npm test`, `vitest`, `pytest`, `cargo test` or `go test`. If the outcome is not clear from the log, the city stays neutral.
-- Changes made by shell commands, such as `sed -i`, are not visible in the log as edits, so those buildings don't move.
+- Changes made by shell commands, such as `sed -i`, are not visible in the log as edits, so those floors don't change.
+- Figures walk at a watchable pace. When a session is squeezed hard, they skip some stops, but every floor still lights up at the right moment.
 - The log format is internal to Claude Code and can change. Cranelapse was checked against logs from version 2.1.
 
 ## Similar projects
 
-Cranelapse is not the first tool to show code as a city. [Mindwalk](https://github.com/cosmtrek/mindwalk) replays agent sessions on a 3D map, [Agent City](https://github.com/Taha-ozmn/agent-city) shows a running agent live, [Werkstadt](https://github.com/beriki770-ship-it/werkstadt) turns sessions into city videos, and [agentlapse](https://github.com/farisbasha/agentlapse) does it in 2D. Cranelapse focuses on one thing: a single session as a directed short film that you can share as one interactive file.
+Cranelapse is not the first tool to show code as a city. [Mindwalk](https://github.com/cosmtrek/mindwalk) replays agent sessions on a 3D map, [Agent City](https://github.com/Taha-ozmn/agent-city) shows a running agent live, [Werkstadt](https://github.com/beriki770-ship-it/werkstadt) turns sessions into city videos, and [agentlapse](https://github.com/farisbasha/agentlapse) does it in 2D. Cranelapse focuses on one thing: a single session and its whole team as a directed short film that you can share as one interactive file.
 
 ## Development
 

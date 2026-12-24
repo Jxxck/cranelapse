@@ -1,4 +1,5 @@
 import type { Film, FilmEvent } from '../film/types.ts';
+import { floorHeight } from './campus.ts';
 
 /**
  * What the city looks like at a given second. Everything here is a pure
@@ -12,13 +13,10 @@ export const smooth = (k: number) => { const c = clamp(k); return c * c * (3 - 2
 export const pulse = (t: number, start: number, end: number, tail: number) =>
   smooth((t - start) / 0.14) * (1 - smooth((t - end) / tail));
 
-/** Storey count grows slower than line count, so one giant file cannot hide its street. */
-export const heightOf = (lines: number) => (lines <= 0 ? 0 : Math.min(13, 0.35 + 0.13 * lines ** 0.6));
-
 /** Moment inside a test beat when the result is known. */
 export const verdictAt = (e: FilmEvent) => e.t + Math.min(0.9, e.d * 0.35);
 
-export interface LotState { height: number; worked: number; edit: number; read: number; red: number; green: number; lit: number }
+export interface FloorState { height: number; worked: number; edit: number; read: number; red: number; green: number; lit: number }
 
 interface Wave { t: number; pass: boolean; x: number; z: number }
 
@@ -30,27 +28,22 @@ export function lastBefore<T extends { t: number }>(items: T[], now: number): nu
 }
 
 export class CityState {
-  readonly radius: number;
-  private byLot: FilmEvent[][];
+  private byFile: FilmEvent[][];
   private firstEdit: number[];
   private red: { from: number; to: number }[][];
   private waves: Wave[] = [];
-  private speed: number;
 
-  constructor(readonly film: Film) {
-    const base = film.plates[0]!;
-    this.radius = Math.max(4, Math.hypot(base.w, base.d) / 2);
-    this.speed = this.radius / 0.8;
-    this.byLot = film.lots.map(() => []);
-    this.firstEdit = film.lots.map(() => Infinity);
-    this.red = film.lots.map(() => []);
+  constructor(readonly film: Film, private spots: { x: number; z: number }[], private radius: number) {
+    this.byFile = film.files.map(() => []);
+    this.firstEdit = film.files.map(() => Infinity);
+    this.red = film.files.map(() => []);
     let at = { x: 0, z: 0 };
     let burning = new Set<number>();
     for (const e of film.events) {
       if (e.f !== undefined) {
-        this.byLot[e.f]!.push(e);
+        this.byFile[e.f]!.push(e);
         if ((e.a === 'edit' || e.a === 'create') && !e.x) {
-          at = film.lots[e.f]!;
+          at = this.spots[e.f]!;
           this.firstEdit[e.f] = Math.min(this.firstEdit[e.f]!, e.t);
         }
         if (e.x) this.red[e.f]!.push({ from: e.t, to: e.t + Math.max(0.7, e.d) });
@@ -65,10 +58,10 @@ export class CityState {
     }
   }
 
-  lot(i: number, t: number): LotState {
-    const lot = this.film.lots[i]!;
-    const events = this.byLot[i]!;
-    const s: LotState = { height: heightOf(lot.lines), worked: 0, edit: 0, read: 0, red: 0, green: 0, lit: 0.4 };
+  floor(i: number, t: number): FloorState {
+    const file = this.film.files[i]!;
+    const events = this.byFile[i]!;
+    const s: FloorState = { height: floorHeight(file.lines), worked: 0, edit: 0, read: 0, red: 0, green: 0, lit: 0.4 };
 
     const last = lastBefore(events, t);
     for (let k = last; k >= 0; k--) {
@@ -77,7 +70,7 @@ export class CityState {
         // Failed calls leave the height alone, because `from` equals `to`.
         const grow = clamp((t - e.t) / Math.max(0.3, e.d * 0.8));
         const settle = 1 + Math.sin(grow * Math.PI) * 0.06 * (e.a === 'read' ? 0 : 1);
-        s.height = mix(heightOf(e.from!), heightOf(e.to!), smooth(grow)) * settle;
+        s.height = mix(floorHeight(e.from!), floorHeight(e.to!), smooth(grow)) * settle;
       }
       if (t - e.t > e.d + 1.2 && k < last) break;
       const glow = pulse(t, e.t, e.t + e.d, 0.7);
@@ -89,7 +82,7 @@ export class CityState {
 
     for (const w of this.waves) {
       if (w.t > t) break;
-      const since = t - w.t - Math.hypot(lot.x - w.x, lot.z - w.z) / this.speed;
+      const since = t - w.t - Math.hypot(this.spots[i]!.x - w.x, this.spots[i]!.z - w.z) / (this.radius / 0.7);
       s.lit = mix(s.lit, w.pass ? 1 : 0.06, smooth(since / 0.25));
       if (w.pass) s.green = Math.max(s.green, pulse(since, 0, 0.12, 0.65));
     }
@@ -110,7 +103,7 @@ export class CityState {
 
 /** Which event the caption talks about. Short beats are skipped, so the text stays readable. */
 export function captions(events: FilmEvent[], hold = 0.45): { t: number; event: FilmEvent }[] {
-  const weight = (e: FilmEvent) => (e.a === 'test' ? 5 : e.x ? 4 : e.a === 'create' ? 3 : e.a === 'edit' || e.a === 'commit' ? 2 : 1);
+  const weight = (e: FilmEvent) => (e.a === 'test' ? 5 : e.x ? 4 : e.a === 'delegate' || e.a === 'report' ? 3.5 : e.a === 'create' ? 3 : e.a === 'edit' || e.a === 'commit' ? 2 : 1);
   const out: { t: number; event: FilmEvent }[] = [];
   for (const e of events) {
     const prev = out.at(-1);

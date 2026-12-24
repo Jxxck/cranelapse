@@ -9,7 +9,7 @@
 export type Action =
   | 'read' | 'search' | 'edit' | 'create'
   | 'test' | 'build' | 'commit' | 'command'
-  | 'web' | 'delegate';
+  | 'web' | 'delegate' | 'report';
 
 export type Verdict = 'pass' | 'fail' | 'unknown';
 
@@ -30,8 +30,23 @@ export interface TimelineEvent {
   verdict?: Verdict;
   /** Files a failing test points at. */
   blames?: number[];
-  /** Run by a subagent. */
-  sub?: boolean;
+  /** Who did it: index into `Timeline.workers`. Missing for the main chat. */
+  who?: number;
+  /** The worker a `delegate` hands a task to. */
+  to?: number;
+}
+
+/** A subagent or a background command: someone the main chat, or another worker, put to work. */
+export interface Worker {
+  kind: 'agent' | 'task';
+  /** Built-in agent type. Names of custom agents are private and stay out. */
+  role?: string;
+  /** The short task description from the log. The exporter drops it unless asked. */
+  title?: string;
+  /** Who gave the first task. Missing for the main chat. */
+  by?: number;
+  /** What a background command does. */
+  action?: Action;
 }
 
 export interface TimelineFile {
@@ -46,6 +61,7 @@ export interface Timeline {
   events: TimelineEvent[];
   /** Start of each prompt, in milliseconds since the first event. */
   prompts: number[];
+  workers: Worker[];
   durationMs: number;
   /** Tool calls on files outside the project. Counted, never named. */
   outside: number;
@@ -59,7 +75,7 @@ export interface FilmEvent {
   /** Seconds in the real session. */
   r: number;
   a: Action;
-  /** Index into `lots`. */
+  /** Index into `files`. */
   f?: number;
   add?: number;
   del?: number;
@@ -69,14 +85,11 @@ export interface FilmEvent {
   x?: 1;
   v?: Verdict;
   b?: number[];
-  s?: 1;
+  /** Who did it: index into `workers`. Missing for the main chat. */
+  w?: number;
+  /** The worker a `delegate` hands a task to. */
+  o?: number;
 }
-
-/** A piece of ground for one folder. `name` is null if the session never touched it. */
-export interface Plate { x: number; z: number; w: number; d: number; depth: number; name: string | null }
-
-/** A building site for one file. `name` is null for untouched files. */
-export interface Lot { x: number; z: number; lines: number; name: string | null; plate: number }
 
 export interface Chapter { t: number; title: string }
 
@@ -90,8 +103,10 @@ export interface Film {
   length: number;
   /** Length of the real session in seconds. */
   real: number;
-  plates: Plate[];
-  lots: Lot[];
+  files: { name: string; lines: number }[];
+  /** Line counts of files the session never touched. They have no names here. */
+  rest: number[];
   events: FilmEvent[];
   chapters: Chapter[];
+  workers: Worker[];
 }

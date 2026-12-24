@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { renderHtml } from '../src/cli/html.ts';
 import { createAnonymizer } from '../src/film/anonymize.ts';
-import { direct } from '../src/film/direct.ts';
-import { layoutCity } from '../src/film/layout.ts';
+import { direct, redact } from '../src/film/direct.ts';
 import { LogReader } from '../src/log/read.ts';
+import { planCampus } from '../src/player/campus.ts';
+import { Crew } from '../src/player/crew.ts';
 import { session } from './session.ts';
 
 const SECRET = 'sk-ant-CANARY-9f3a';
@@ -20,6 +21,11 @@ function leaky() {
   s.write('src/new.ts', 12, SECRET);
   s.edit('src/pay.ts', 40, 3, 1, SECRET);
   s.bash(`TOKEN=${SECRET} npm test`, `1 failed ${SECRET}`, true);
+  s.launch('a1', `spy-${SECRET}`, `Look at ${SECRET}`, SECRET);
+  s.as('a1', () => s.read('src/pay.ts', 40, SECRET));
+  s.agentDone('a1');
+  s.background('b1', `curl ${SECRET}`, `Call ${SECRET}`);
+  s.taskDone('b1', 1);
   s.tool('Grep', { pattern: SECRET, path: '/' }, SECRET);
   s.tool('WebFetch', { url: `https://x.test/?k=${SECRET}` }, SECRET);
   s.tool(`mcp__${SECRET}__go`, { a: SECRET }, SECRET);
@@ -30,17 +36,24 @@ function leaky() {
 
 describe('privacy', () => {
   it('lets no prompt, code, command, output or outside path into the film', () => {
-    const film = direct(leaky(), { ...options, backdrop: [{ path: `lib/${SECRET}/hidden.ts`, lines: 9 }] });
+    const film = direct(leaky(), { ...options, backdrop: [9] });
     const json = JSON.stringify(film);
-    for (const word of [SECRET, 'CANARY', 'mia', 'acme', 'Users', 'hidden', 'Deploy', '2026']) expect(json).not.toContain(word);
+    for (const word of [SECRET, 'CANARY', 'mia', 'acme', 'Users', 'spy', 'Look at', 'Call', 'toolu', 'Deploy', '2026']) expect(json).not.toContain(word);
     expect(json).toContain('src/pay.ts');
+  });
+
+  it('shows task titles only when asked, and strikes out keys and paths', () => {
+    const film = direct(leaky(), { ...options, taskTitles: true });
+    expect(film.workers.map((w) => w.title)).toEqual(['Look at •••', 'Call •••']);
+    expect(redact('Fix /Users/mia/acme/x.ts for a@b.de with ghp_0123456789abcdef')).toBe('Fix ••• for ••• with •••');
+    expect(redact('Build the stamp API')).toBe('Build the stamp API');
   });
 
   it('hides names with --anonymize, consistently', () => {
     const film = direct(leaky(), { ...options, rename: createAnonymizer() });
     const json = JSON.stringify(film);
     for (const word of ['pay', 'new', 'src']) expect(json).not.toContain(word);
-    expect(film.lots.every((l) => /^[a-z-0-9]+\/[a-z-0-9]+\.ts$/.test(l.name!))).toBe(true);
+    expect(film.files.every((f) => /^[a-z-0-9]+\/[a-z-0-9]+\.ts$/.test(f.name))).toBe(true);
     const rename = createAnonymizer();
     expect(rename('a/b.test.ts')).toBe(rename('a/b.test.ts'));
     expect(rename('a/b.test.ts').split('/')[0]).toBe(rename('a/c.ts').split('/')[0]);
@@ -92,24 +105,44 @@ describe('directing', () => {
   });
 });
 
-describe('city layout', () => {
-  const files = Array.from({ length: 300 }, (_, i) => ({ path: `${'abc'[i % 3]}/${i % 7}/${i % 2 ? 'deep/er/' : ''}f${i}.ts`, lines: i, touched: i < 9 }));
-  const { plates, lots } = layoutCity(files);
+describe('the company', () => {
+  const s = session('/p');
+  s.prompt('go');
+  for (let i = 0; i < 40; i++) s.read(`${'abcdefgh'[i % 8]}/f${i}.ts`, i * 20);
+  for (const id of ['x', 'y', 'z']) s.launch(id, 'Explore', id);
+  s.as('x', () => { s.edit('a/f0.ts', 10, 3, 1); s.write('new/one.ts', 50); });
+  s.as('y', () => { s.read('b/f1.ts', 20); });
+  s.agentDone('y'); s.agentDone('x');
+  s.background('t', 'npm test', 'tests'); s.taskDone('t', 1);
+  s.launch('w', 'Plan', 'later'); s.agentDone('w');
+  const film = direct(read(s.lines), options);
+  const campus = planCampus(film);
+  const crew = new Crew(film, campus, () => 1);
 
-  it('gives every file its own ground', () => {
-    for (let i = 0; i < lots.length; i++) for (let j = i + 1; j < lots.length; j++) {
-      const a = lots[i]!; const b = lots[j]!;
-      expect(Math.max(Math.abs(a.x - b.x), Math.abs(a.z - b.z))).toBeGreaterThan(1.1);
+  it('gives every file one floor and every building its own ground', () => {
+    expect(campus.houses.flatMap((h) => h.floors).sort((a, b) => a - b)).toEqual(film.files.map((_, i) => i));
+    const spots = campus.houses.map((h) => `${h.x}|${h.z}`);
+    expect(new Set(spots).size).toBe(spots.length);
+  });
+
+  it('lets everyone walk without jumps', () => {
+    for (const p of crew.people) {
+      let before = crew.pose(p, 0);
+      for (let t = 0; t < film.length; t += 1 / 60) {
+        const now = crew.pose(p, t);
+        if (now) for (const n of [now.x, now.y, now.z, now.turn, now.size]) expect(Number.isFinite(n)).toBe(true);
+        if (now && before && before.size > 0.05 && now.size > 0.05) expect(Math.hypot(now.x - before.x, now.y - before.y, now.z - before.z)).toBeLessThan(1.6);
+        before = now;
+      }
     }
   });
-  it('keeps every building on its plate', () => {
-    for (const l of lots) {
-      const p = plates[l.plate]!;
-      expect(l.x > p.x && l.x < p.x + p.w && l.z > p.z && l.z < p.z + p.d).toBe(true);
-    }
-  });
-  it('names only what the session touched', () => {
-    expect(lots.filter((l) => l.name)).toHaveLength(9);
-    expect(plates.some((p) => p.name === null && p.depth > 0)).toBe(true);
+
+  it('sends helpers home once they reported, and keeps the others', () => {
+    const there = (who: number, t: number) => !!crew.pose(crew.people.find((p) => p.who === who)!, t);
+    const report = (who: number) => film.events.find((e) => e.a === 'report' && e.w === who)!.t;
+    expect(there(1, report(1) + 1)).toBe(true);
+    expect(there(1, report(1) + 3)).toBe(false);
+    expect(there(2, film.length)).toBe(true); // never reported
+    expect(film.events.find((e) => e.a === 'test')).toMatchObject({ v: 'fail', w: 3 });
   });
 });
