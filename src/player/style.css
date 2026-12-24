@@ -51,6 +51,8 @@ button { font: inherit; color: inherit; border: 0; background: none; cursor: poi
 #play { width: 44px; }
 #play .b, #play.on .a { display: none; }
 #play.on .b { display: block; }
+#sound .off, #sound.muted .on { display: none; }
+#sound.muted .off { display: block; }
 #track { position: relative; height: 44px; }
 #skyline { position: absolute; inset: 0; width: 100%; height: 100%; }
 #seek { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }

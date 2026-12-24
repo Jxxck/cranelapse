@@ -10,7 +10,7 @@
 npx cranelapse
 ```
 
-Pick a session, and the film opens in your browser. It is one HTML file of about 700 KB that works offline, so you can send it to someone or put it on your site.
+Pick a session, and the film opens in your browser. It is one HTML file of about 800 KB that works offline, so you can send it to someone or put it on your site.
 
 ## What you see
 
@@ -24,16 +24,19 @@ Pick a session, and the film opens in your browser. It is one HTML file of about
 | A file | A floor, taller with more lines |
 | A new file | A crane sets a new floor on the roof |
 | Reading or editing a file | Someone goes in and works on that floor |
-| A failing test run | The lights go out, and the floors involved turn red |
-| A passing test run | A green wave crosses the city and everyone jumps |
+| A failing test run | The lights go out, and the floors involved turn red and smoke |
+| A passing test run | A green wave crosses the city, confetti flies and everyone jumps |
+| A commit | A paper plane takes off from the headquarters |
 | One prompt | One chapter on the timeline |
 | The whole session | One day, from morning to night |
 
-A bubble over each head says what that figure is doing. When many work at once, the most recent ones speak.
+A bubble over each head says what that figure is doing. When many work at once, the most recent ones speak. The screen at the headquarters shows a tile for every helper: hollow, busy or back.
+
+The film has sound: footsteps, typing, the crane, a tune that follows the work, birds by day and crickets by night. It is made in the browser while you watch, without any recordings. It starts with your click on play, and the speaker button or `M` turns it off.
 
 Long waits are cut, so an hour of work fits into 75 seconds. The clock at the top right shows the real time.
 
-Space plays and pauses, the arrow keys jump three seconds, and dragging turns the city.
+Space plays and pauses, the arrow keys jump three seconds, and dragging turns the city. Tap a figure and it waves back. Cars, birds and trees are decoration and say nothing about the session.
 
 ## Privacy
 
@@ -77,7 +80,7 @@ Sessions are read from `~/.claude/projects`, or from `CLAUDE_CONFIG_DIR` if you 
         style="width:100%; aspect-ratio:16/9; border:0" loading="lazy" allow="fullscreen"></iframe>
 ```
 
-The film waits for a click, leaves the wheel and vertical swipes to your page, and stops drawing when it is paused or scrolled away. If a visitor prefers reduced motion, it becomes a series of still pictures.
+The film waits for a click, leaves the wheel and vertical swipes to your page, and stops drawing and playing sound when it is paused or scrolled away. If a visitor prefers reduced motion, it becomes a series of still pictures.
 
 | Parameter | Meaning |
 | --- | --- |
@@ -85,7 +88,8 @@ The film waits for a click, leaves the wheel and vertical swipes to your page, a
 | `accent`, `ink`, `paper` | Six-digit hex colours without `#` |
 | `chapter` | Start at this chapter, counted from 1 |
 | `t` | Start at this second |
-| `autoplay=1` | Start without a click |
+| `autoplay=1` | Start without a click, and without sound |
+| `sound=0` | Start with the sound off |
 
 ## Good to know
 

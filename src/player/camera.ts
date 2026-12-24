@@ -74,8 +74,8 @@ export class Director {
     const p = this.still ? 0.72 : t / this.film.length;
 
     const narrow = Math.max(1, 1.45 / this.aspect);
-    const wide = this.radius * 2.75 * narrow ** 0.8 + 6;
-    const close = Math.min(wide * 0.8, 21) * Math.sqrt(narrow);
+    const wide = this.radius * 1.95 * narrow ** 0.85 + 7;
+    const close = Math.min(wide * 0.8, 17.5) * Math.sqrt(narrow);
     const distance = Math.exp(mix(Math.log(wide), Math.log(close), zoom));
     const pull = smooth(zoom * 1.6);
     this.target.set(mix(this.home.x + 0.6, at(this.path.x), pull), mix(1.6, at(this.path.y), pull), mix(this.home.z, at(this.path.z), pull));
@@ -89,8 +89,9 @@ export class Director {
       this.target.z + Math.cos(yaw) * Math.cos(tilt) * distance,
     );
     this.camera.lookAt(this.target);
-    if (this.shift.x || this.shift.y) this.camera.setViewOffset(1, 1, -this.shift.x, this.shift.y, 1, 1);
-    else this.camera.clearViewOffset();
+    // An offset view takes its proportions from the numbers given here.
+    if (this.shift.x || this.shift.y) this.camera.setViewOffset(this.aspect, 1, -this.shift.x * this.aspect, this.shift.y, this.aspect, 1);
+    else { this.camera.clearViewOffset(); this.camera.aspect = this.aspect; }
     this.camera.far = distance + this.radius * 14;
     this.camera.updateProjectionMatrix();
     this.camera.updateMatrixWorld();

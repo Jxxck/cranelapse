@@ -2,7 +2,7 @@ import type { Film, FilmEvent, Lang, Worker } from '../film/types.ts';
 
 const en = {
   play: 'Play', pause: 'Pause', watch: 'Watch the team', again: 'Watch again', speed: 'Speed', timeline: 'Timeline',
-  previous: 'Previous chapter', next: 'Next chapter', fullscreen: 'Full screen',
+  previous: 'Previous chapter', next: 'Next chapter', fullscreen: 'Full screen', mute: 'Turn sound off', unmute: 'Turn sound on',
   noWebgl: 'This film needs WebGL. Turn on hardware acceleration or try another browser.',
   read: 'Reading', edit: 'Building on', create: 'New floor:', search: 'Searching the code', test: 'Running the tests',
   pass: 'Tests passed', fail: 'Tests failed', build: 'Running a build', commit: 'Committing the work', command: 'Running a command',
@@ -11,7 +11,7 @@ const en = {
 };
 const de: typeof en = {
   play: 'Abspielen', pause: 'Pause', watch: 'Team zusehen', again: 'Noch mal ansehen', speed: 'Tempo', timeline: 'Zeitleiste',
-  previous: 'Voriges Kapitel', next: 'Nächstes Kapitel', fullscreen: 'Vollbild',
+  previous: 'Voriges Kapitel', next: 'Nächstes Kapitel', fullscreen: 'Vollbild', mute: 'Ton ausschalten', unmute: 'Ton einschalten',
   noWebgl: 'Dieser Film braucht WebGL. Schalte die Hardwarebeschleunigung ein oder nimm einen anderen Browser.',
   read: 'Liest', edit: 'Baut an', create: 'Neue Etage:', search: 'Durchsucht den Code', test: 'Tests laufen',
   pass: 'Tests bestanden', fail: 'Tests fehlgeschlagen', build: 'Baut das Projekt', commit: 'Sichert die Arbeit im Commit', command: 'Führt einen Befehl aus',

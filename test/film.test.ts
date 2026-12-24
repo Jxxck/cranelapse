@@ -3,7 +3,7 @@ import { renderHtml } from '../src/cli/html.ts';
 import { createAnonymizer } from '../src/film/anonymize.ts';
 import { direct, redact } from '../src/film/direct.ts';
 import { LogReader } from '../src/log/read.ts';
-import { planCampus } from '../src/player/campus.ts';
+import { DEPTH, FLOOR_SOLIDS, KERB, planCampus, solids, WIDTH } from '../src/player/campus.ts';
 import { Crew } from '../src/player/crew.ts';
 import { session } from './session.ts';
 
@@ -117,7 +117,7 @@ describe('the company', () => {
   s.launch('w', 'Plan', 'later'); s.agentDone('w');
   const film = direct(read(s.lines), options);
   const campus = planCampus(film);
-  const crew = new Crew(film, campus, () => 1);
+  const crew = new Crew(film, campus, (f) => KERB + 0.14 + campus.rooms[f]!.level * 2);
 
   it('gives every file one floor and every building its own ground', () => {
     expect(campus.houses.flatMap((h) => h.floors).sort((a, b) => a - b)).toEqual(film.files.map((_, i) => i));
@@ -131,17 +131,36 @@ describe('the company', () => {
       for (let t = 0; t < film.length; t += 1 / 60) {
         const now = crew.pose(p, t);
         if (now) for (const n of [now.x, now.y, now.z, now.turn, now.size]) expect(Number.isFinite(n)).toBe(true);
-        if (now && before && before.size > 0.05 && now.size > 0.05) expect(Math.hypot(now.x - before.x, now.y - before.y, now.z - before.z)).toBeLessThan(1.6);
+        if (now && before && before.size > 0.05 && now.size > 0.05) expect(Math.hypot(now.x - before.x, now.y - before.y, now.z - before.z)).toBeLessThan(0.75);
         before = now;
       }
     }
+  });
+
+  it('never lets anyone walk through a wall, a desk, a tree or a lamp', () => {
+    const around = solids(campus);
+    const R = 0.4;
+    const hits = new Set<string>();
+    const touches = (x: number, z: number, o: { x: number; z: number; hx: number; hz: number }) =>
+      Math.hypot(Math.max(0, Math.abs(x - o.x) - o.hx), Math.max(0, Math.abs(z - o.z) - o.hz)) < R - 0.03;
+    for (const p of crew.people) for (let t = 0; t < film.length; t += 1 / 30) {
+      const at = crew.pose(p, t);
+      if (!at) continue;
+      for (const o of around) if (at.y < o.high && touches(at.x, at.z, o)) hits.add(`outside ${JSON.stringify(o)} at ${at.x.toFixed(2)},${at.z.toFixed(2)}`);
+      for (const h of campus.houses) {
+        const [x, z] = [at.x - h.x, at.z - h.z];
+        if (at.y > KERB + 0.01) { for (const o of FLOOR_SOLIDS) if (touches(x, z, o)) hits.add(`inside ${JSON.stringify(o)} at ${x.toFixed(2)},${z.toFixed(2)}`); }
+        else if (touches(x, z, { x: 0, z: 0, hx: WIDTH / 2, hz: DEPTH / 2 })) hits.add(`house at ${x.toFixed(2)},${z.toFixed(2)}`);
+      }
+    }
+    expect([...hits]).toEqual([]);
   });
 
   it('sends helpers home once they reported, and keeps the others', () => {
     const there = (who: number, t: number) => !!crew.pose(crew.people.find((p) => p.who === who)!, t);
     const report = (who: number) => film.events.find((e) => e.a === 'report' && e.w === who)!.t;
     expect(there(1, report(1) + 1)).toBe(true);
-    expect(there(1, report(1) + 3)).toBe(false);
+    expect(there(1, report(1) + 4)).toBe(false);
     expect(there(2, film.length)).toBe(true); // never reported
     expect(film.events.find((e) => e.a === 'test')).toMatchObject({ v: 'fail', w: 3 });
   });

@@ -104,6 +104,8 @@ export class Bubbles {
         top = hit.y0 - b.height - 6;
       }
       top = Math.max(6, top);
+      // No room left: better silent than unreadable.
+      if (taken.some((o) => left < o.x1 && left + b.width > o.x0 && top < o.y1 && top + b.height > o.y0)) { b.box.hidden = true; continue; }
       taken.push({ x0: left, x1: left + b.width, y0: top, y1: top + b.height });
       b.box.style.transform = `translate(${left.toFixed(1)}px, ${top.toFixed(1)}px)`;
       b.box.style.setProperty('--lean', `${clamp(x - left - b.width / 2, -b.width / 2 + 10, b.width / 2 - 10).toFixed(1)}px`);

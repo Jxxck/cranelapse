@@ -1,8 +1,10 @@
 import {
-  BoxGeometry, BufferAttribute, BufferGeometry, Color, Group, Matrix4, Mesh, MeshBasicMaterial, MeshLambertMaterial, Quaternion, Vector3,
+  BoxGeometry, BufferAttribute, BufferGeometry, Group, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, Quaternion, Vector3,
 } from 'three';
 import type { Film } from '../film/types.ts';
-import { DEPTH, WIDTH, type Campus } from './campus.ts';
+import { craneSpot, type Campus } from './campus.ts';
+import { matter } from './materials.ts';
+import { blocks } from './shapes.ts';
 import { clamp, lastBefore, mix, smooth } from './state.ts';
 
 /** Bars between points, merged into one geometry. Cheaper than a mesh per strut. */
@@ -55,7 +57,7 @@ export function craneSites(film: Film, campus: Campus, topOf: (file: number, t: 
   for (const e of work) { const h = campus.rooms[e.f!]!.house; added.set(h, (added.get(h) ?? 0) + (e.a === 'create' ? 1000 : 0) + (e.add ?? 0)); }
   const sites = [...added].sort((a, b) => b[1] - a[1]).slice(0, limit).map(([i]): Site => {
     const h = campus.houses[i]!;
-    return { x: h.x - WIDTH / 2 - 0.55, z: h.z - DEPTH / 2 - 0.5, height: 0, jobs: [] };
+    return { ...craneSpot(h), height: 0, jobs: [] };
   });
   for (const e of work) {
     const h = campus.houses[campus.rooms[e.f!]!.house]!;
@@ -82,9 +84,9 @@ export class Crane {
 
   constructor(private site: Site, color: string) {
     const reach = Math.max(4, ...site.jobs.map((j) => Math.hypot(j.x - site.x, j.z - site.z) + 0.8));
-    const steel = new MeshLambertMaterial({ color, emissive: color, emissiveIntensity: 0.16 });
-    const dark = new MeshLambertMaterial({ color: '#2a2f3a' });
-    const mesh = (g: BufferGeometry, m: MeshLambertMaterial | MeshBasicMaterial) => { const o = new Mesh(g, m); o.castShadow = true; return o; };
+    const steel = new MeshStandardMaterial({ color, roughness: 0.45, emissive: color, emissiveIntensity: 0.06 });
+    const dark = new MeshStandardMaterial({ color: '#2a2f3a', roughness: 0.6 });
+    const mesh = (g: BufferGeometry, m: MeshStandardMaterial | MeshBasicMaterial) => { const o = new Mesh(g, m); o.castShadow = true; return o; };
 
     this.group.position.set(site.x, 0, site.z);
     this.group.add(mesh(bars(lattice(this.site.height, 0.16, 0.06)), steel));
@@ -107,7 +109,11 @@ export class Crane {
     cabin.position.set(0.2, -0.2, 0.2);
     this.trolley = mesh(new BoxGeometry(0.24, 0.1, 0.28), dark);
     this.cable = new Mesh(new BoxGeometry(0.025, 1, 0.025), dark);
-    this.load = mesh(new BoxGeometry(1.5, 0.35, 1.2), new MeshLambertMaterial({ color: new Color(color).offsetHSL(0, 0, 0.08) }));
+    this.load = mesh(blocks([
+      // A stack of wall panels on a pallet, held by two straps.
+      [0, -0.2, 0, 1.6, 0.06, 1.2, '#a97a4c'], [0, -0.09, 0, 1.5, 0.12, 1.1, '#f1efe8'], [0, 0.04, 0, 1.44, 0.12, 1.06, color], [0, 0.16, 0, 1.5, 0.1, 1.1, '#f1efe8'],
+      [-0.45, 0.02, 0, 0.05, 0.44, 1.22, '#2a2f3a'], [0.45, 0.02, 0, 0.05, 0.44, 1.22, '#2a2f3a'], [0, 0.32, 0, 0.98, 0.04, 0.04, '#2a2f3a'],
+    ]), matter());
     this.lamp = new MeshBasicMaterial({ color: '#ff4a3d' });
     const lamp = new Mesh(new BoxGeometry(0.12, 0.12, 0.12), this.lamp);
     lamp.position.copy(peak).setY(1.24);
@@ -147,6 +153,6 @@ export class Crane {
     this.cable.scale.y = drop;
     this.load.position.set(radius, -drop, 0);
     this.load.visible = k < 0.45 || (!!next && next.t - t < 1.1 && k >= 1);
-    this.lamp.color.set('#ff4a3d').multiplyScalar(0.45 + 0.55 * night);
+    this.lamp.color.set('#ff4a3d').multiplyScalar(0.5 + (0.6 + 3.4 * night) * (Math.sin(t * 5) > 0.3 ? 1 : 0.15));
   }
 }
