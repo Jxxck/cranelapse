@@ -1,0 +1,41 @@
+{
+  "name": "cranelapse",
+  "version": "0.1.0",
+  "description": "Turn a Claude Code session into a 3D construction time-lapse of your repo. One HTML file, fully local.",
+  "license": "MIT",
+  "type": "module",
+  "bin": {
+    "cranelapse": "dist/cli.js"
+  },
+  "files": [
+    "dist",
+    "THIRD_PARTY_NOTICES.md"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "keywords": [
+    "claude-code",
+    "session-replay",
+    "code-city",
+    "threejs",
+    "visualization",
+    "timelapse"
+  ],
+  "scripts": {
+    "build": "node scripts/build.mjs",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "check": "pnpm typecheck && pnpm build && pnpm test",
+    "demo": "pnpm build && node scripts/make-demo-session.mjs && node dist/cli.js examples/demo-session.jsonl --title \"A cart bug, fixed\" --no-backdrop --no-open -o examples/demo.html"
+  },
+  "devDependencies": {
+    "@fontsource-variable/mona-sans": "^5.3.1",
+    "@types/node": "^26.6.12",
+    "@types/three": "^0.188.0",
+    "esbuild": "^0.28.2",
+    "three": "^0.188.0",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2"
+  }
+}

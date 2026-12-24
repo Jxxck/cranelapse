@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="{{LANG}}">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; font-src data:; img-src data: blob:">
+<meta name="generator" content="Cranelapse">
+<title>{{TITLE}}</title>
+<!--NOTICE-->
+<style>/*CSS*/</style>
+</head>
+<body>
+<main id="stage">
+  <canvas id="view"></canvas>
+  <div id="clock"><span id="clock-label"></span><span id="time"></span></div>
+  <div id="sign" hidden><div id="what"></div><div id="name"></div><div id="detail"></div></div>
+  <section id="board">
+    <h1 id="title"></h1>
+    <p id="span"></p>
+    <p id="facts"></p>
+    <button id="start" type="button"><svg viewBox="0 0 16 16" aria-hidden="true"><path fill="currentColor" d="M2 1v14l13-7z"/></svg><span></span></button>
+  </section>
+  <div id="live" role="status"></div>
+</main>
+<div id="bar">
+  <div class="keys">
+    <button id="previous" type="button"><svg viewBox="0 0 18 18" aria-hidden="true"><path fill="currentColor" d="M2 3h2.5v12H2zM16 3v12L6 9z"/></svg></button>
+    <button id="play" type="button"><svg class="a" viewBox="0 0 18 18" aria-hidden="true"><path fill="currentColor" d="M3 1.5v15L17 9z"/></svg><svg class="b" viewBox="0 0 18 18" aria-hidden="true"><path fill="currentColor" d="M3 2h4.5v14H3zM10.500 2H15v14h-4.500z"/></svg></button>
+    <button id="next" type="button"><svg viewBox="0 0 18 18" aria-hidden="true"><path fill="currentColor" d="M13.500 3H16v12h-2.500zM2 3v12l10-6z"/></svg></button>
+  </div>
+  <div id="track"><canvas id="skyline"></canvas><input id="seek" type="range" min="0" max="1" step="0.01" value="0"></div>
+  <div class="keys right">
+    <div id="chapter"></div>
+    <button id="speed" type="button">1×</button>
+    <button id="full" type="button"><svg viewBox="0 0 18 18" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="2" d="M2 6.500V2h4.500M11.500 2H16v4.500M16 11.500V16h-4.500M6.500 16H2v-4.500"/></svg></button>
+  </div>
+</div>
+<script id="film" type="application/json">{{FILM}}</script>
+<script>/*JS*/</script>
+</body>
+</html>

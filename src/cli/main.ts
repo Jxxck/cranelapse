@@ -1,0 +1,136 @@
+import { spawn } from 'node:child_process';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { createInterface } from 'node:readline/promises';
+import { parseArgs } from 'node:util';
+import { createAnonymizer } from '../film/anonymize.ts';
+import { direct } from '../film/direct.ts';
+import type { Lang } from '../film/types.ts';
+import { readSession } from '../log/read.ts';
+import { findSession, listSessions, projectsDir, type SessionInfo } from '../log/sessions.ts';
+import { readBackdrop } from './backdrop.ts';
+import { renderHtml } from './html.ts';
+import { takeStill } from './still.ts';
+
+const HELP = `cranelapse: a Claude Code session as a 3D construction time-lapse
+
+  cranelapse                   pick one of your recent sessions
+  cranelapse --latest          take the newest one
+  cranelapse <id | file.jsonl> take this one
+
+Output
+  -o, --out <file>      HTML file to write (default: cranelapse.html)
+      --still <file>    also write a PNG of the finished city (needs Chrome)
+      --no-open         don't open the browser
+
+Film
+      --title <text>    title of the film
+      --chapters <a|b>  chapter names, separated by |
+      --seconds <n>     longest film, 15 to 600 (default: 75)
+      --lang <en|de>    language of the player (default: en)
+
+Privacy
+      --anonymize       replace file and folder names with random words
+      --no-backdrop     leave out files the session never touched
+
+The film holds file names, actions, times and line counts. It never holds
+prompts, code, commands or output. Nothing leaves your machine.`;
+
+class UsageError extends Error {}
+
+async function main(): Promise<void> {
+  let parsed;
+  try {
+    parsed = parseArgs({
+      allowPositionals: true,
+      options: {
+        out: { type: 'string', short: 'o', default: 'cranelapse.html' },
+        still: { type: 'string' },
+        'no-open': { type: 'boolean', default: false },
+        latest: { type: 'boolean', default: false },
+        title: { type: 'string' },
+        chapters: { type: 'string' },
+        seconds: { type: 'string', default: '75' },
+        lang: { type: 'string', default: 'en' },
+        anonymize: { type: 'boolean', default: false },
+        'no-backdrop': { type: 'boolean', default: false },
+        help: { type: 'boolean', short: 'h', default: false },
+        version: { type: 'boolean', short: 'v', default: false },
+      },
+    });
+  } catch (error) { throw new UsageError((error as Error).message); }
+  const { values, positionals } = parsed;
+  if (values.help) return console.log(HELP);
+  if (values.version) return console.log(JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version);
+  if (positionals.length > 1) throw new UsageError('One session at a time, please.');
+  const seconds = Number(values.seconds);
+  if (!(seconds >= 15 && seconds <= 600)) throw new UsageError('--seconds takes a number from 15 to 600.');
+  if (values.lang !== 'en' && values.lang !== 'de') throw new UsageError('--lang takes en or de.');
+  if (/\.jsonl$/i.test(values.out)) throw new UsageError('--out would overwrite a log. Choose an .html file.');
+
+  const file = await choose(positionals[0], values.latest);
+  if (!file) return;
+  const { timeline, root } = await readSession(file);
+  if (!timeline.events.length) throw new UsageError('Nothing to build: this session used no tools that Cranelapse can show.');
+
+  const touched = new Set(timeline.files.map((f) => f.path));
+  const backdrop = values['no-backdrop'] ? [] : readBackdrop(root, touched, Math.min(300, Math.max(40, touched.size * 2)));
+  const film = direct(timeline, {
+    title: values.title ?? (values.lang === 'de' ? 'Eine Claude-Code-Session' : 'A Claude Code session'),
+    lang: values.lang as Lang,
+    maxSeconds: seconds,
+    chapterTitles: values.chapters?.split('|').map((s) => s.trim()),
+    backdrop,
+    ...(values.anonymize && { rename: createAnonymizer() }),
+  });
+
+  const out = resolve(values.out);
+  const html = renderHtml(film);
+  writeFileSync(out, html);
+  console.log(`${out}\n${Math.round(film.length)} s film, ${film.chapters.length} chapters, ${touched.size} files touched, ${Math.round(html.length / 1024)} KB`);
+  if (backdrop.length) console.log(`${backdrop.length} untouched files stand in the background, without names.`);
+  if (timeline.outside) console.log(`${timeline.outside} actions outside the project folder were left out.`);
+  console.log(values.anonymize ? 'File names are anonymized.' : 'File names are readable. Use --anonymize before sharing private work.');
+  if (values.still) { await takeStill(out, values.still); console.log(resolve(values.still)); }
+  if (!values['no-open']) open(out);
+}
+
+async function choose(wanted: string | undefined, latest: boolean): Promise<string | undefined> {
+  if (wanted && existsSync(wanted)) return resolve(wanted);
+  if (wanted) {
+    if (/[\\/]|\.jsonl$/.test(wanted)) throw new UsageError(`No file at ${wanted}`);
+    const hits = findSession(wanted);
+    if (hits.length === 1) return hits[0]!.file;
+    throw new UsageError(hits.length ? `${hits.length} sessions start with ${wanted}. Add a few more characters.` : `No session starts with ${wanted}`);
+  }
+  const sessions = listSessions(latest ? 1 : 15);
+  if (!sessions.length) throw new UsageError(`No Claude Code sessions in ${projectsDir()}`);
+  if (latest) return sessions[0]!.file;
+  if (!process.stdin.isTTY) throw new UsageError('Pass a session file or --latest.');
+  sessions.forEach((s, i) => console.log(row(s, i)));
+  const rl = createInterface({ input: process.stdin, output: process.stdout });
+  try {
+    const answer = (await rl.question('\nWhich session? [1] ')).trim() || '1';
+    const pick = sessions[Number(answer) - 1];
+    if (!pick) throw new UsageError(`Pick a number from 1 to ${sessions.length}.`);
+    return pick.file;
+  } finally { rl.close(); }
+}
+
+function row(s: SessionInfo, i: number): string {
+  const when = s.modified.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+  return `${String(i + 1).padStart(3)}  ${when}  ${s.project.slice(0, 22).padEnd(22)}  ${s.hint.slice(0, 60)}`;
+}
+
+function open(file: string): void {
+  const [command, args] = process.platform === 'darwin' ? ['open', [file]]
+    : process.platform === 'win32' ? ['explorer.exe', [file]] : ['xdg-open', [file]];
+  const child = spawn(command as string, args as string[], { stdio: 'ignore', detached: true });
+  child.on('error', () => console.log('Open the file in your browser to watch it.'));
+  child.unref();
+}
+
+main().catch((error: Error) => {
+  console.error(error instanceof UsageError ? `${error.message}\nRun cranelapse --help for all options.` : error);
+  process.exitCode = 1;
+});

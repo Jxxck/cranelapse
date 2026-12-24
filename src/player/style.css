@@ -1,0 +1,66 @@
+@font-face { font-family: Mona; src: url(FONT) format('woff2'); font-weight: 200 900; font-stretch: 75% 125%; }
+:root { --ink: #14181f; --paper: #f7f8f6; --accent: #f2b632; color-scheme: light; }
+* { box-sizing: border-box; margin: 0; }
+html, body { height: 100%; overflow: hidden; background: var(--ink); }
+body { display: flex; flex-direction: column; font: 500 15px/1.35 Mona, 'Helvetica Neue', Arial, sans-serif; color: var(--ink); -webkit-font-smoothing: antialiased; }
+[hidden] { display: none !important; }
+button { font: inherit; color: inherit; border: 0; background: none; cursor: pointer; }
+:focus-visible { outline: 3px solid #6f93ff; outline-offset: 2px; }
+
+#stage { position: relative; flex: 1; min-height: 0; background: linear-gradient(#0d1236, #2c3566 62%); }
+#view { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: pan-y; cursor: grab; }
+#view:active { cursor: grabbing; }
+#clock { position: absolute; top: clamp(12px, 2.4vw, 24px); right: clamp(14px, 2.6vw, 28px); font-size: clamp(17px, 2.2vw, 26px); font-weight: 650; font-stretch: 112%; font-variant-numeric: tabular-nums; color: var(--ink); pointer-events: none; text-align: right; }
+#clock span { display: block; }
+#clock-label { font-size: 13px; font-weight: 500; font-stretch: 100%; }
+.night #clock { color: var(--paper); }
+
+/* What is happening right now, on a site sign. */
+#sign { position: absolute; left: clamp(12px, 2.4vw, 28px); bottom: clamp(12px, 2.4vw, 28px); max-width: min(78%, 560px); padding: 10px 16px 11px; background: var(--paper); border-left: 8px solid var(--ink); pointer-events: none; }
+#what { font-weight: 600; }
+#name { font-size: clamp(20px, 3.4vw, 36px); line-height: 1.12; font-weight: 750; font-stretch: 108%; overflow-wrap: anywhere; }
+#name:empty { display: none; }
+#detail { font-variant-numeric: tabular-nums; white-space: pre-wrap; overflow-wrap: anywhere; min-height: 1.35em; }
+#sign:has(#name:empty) #detail { display: none; }
+#sign:has(#name:empty) #what { font-size: clamp(18px, 2.8vw, 28px); font-weight: 700; }
+#sign[data-kind=read] { border-color: #2546c7; }
+#sign[data-kind=edit], #sign[data-kind=create] { border-color: var(--accent); }
+#sign[data-kind=fail] { background: #c93a29; border-color: #8d2215; color: #fff; }
+#sign[data-kind=pass] { background: #1d7a44; border-color: #0f5a2f; color: #fff; }
+
+/* The poster is the board you find in front of every building site. */
+#board { position: absolute; left: clamp(12px, 4vw, 56px); bottom: clamp(12px, 4vw, 48px); width: min(460px, calc(100% - 24px)); background: var(--paper); border-top: 10px solid var(--accent); padding: clamp(16px, 2.6vw, 28px); }
+#title { font-size: clamp(25px, 4.2vw, 44px); line-height: 1.04; font-weight: 800; font-stretch: 114%; letter-spacing: -.015em; text-wrap: balance; overflow-wrap: anywhere; }
+#board p { margin-top: 10px; font-size: clamp(14px, 1.6vw, 17px); }
+#board p + p { margin-top: 2px; }
+#start { margin-top: 18px; padding: 11px 18px 12px 14px; display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 16px; background: var(--accent); box-shadow: 0 5px 0 color-mix(in srgb, var(--accent), #000 38%); }
+#start:hover { background: color-mix(in srgb, var(--accent), #fff 18%); }
+#start:active { transform: translateY(4px); box-shadow: 0 1px 0 color-mix(in srgb, var(--accent), #000 38%); }
+#start svg { width: 16px; height: 16px; }
+
+#bar { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 0 14px; align-items: center; padding: 8px 14px; background: var(--ink); color: var(--paper); }
+.keys { display: flex; align-items: center; }
+.keys button { min-width: 38px; height: 44px; display: grid; place-items: center; font-weight: 650; font-variant-numeric: tabular-nums; }
+.keys button:hover { background: #2a303b; }
+.keys svg { width: 18px; height: 18px; }
+#play { width: 44px; }
+#play .b, #play.on .a { display: none; }
+#play.on .b { display: block; }
+#track { position: relative; height: 44px; }
+#skyline { position: absolute; inset: 0; width: 100%; height: 100%; }
+#seek { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+#track:has(:focus-visible) { outline: 3px solid #6f93ff; outline-offset: 2px; }
+#chapter { max-width: 22ch; white-space: pre; overflow: hidden; text-overflow: ellipsis; font-size: 14px; padding-right: 8px; }
+#live { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+
+@media (max-width: 760px) {
+  #bar { grid-template-columns: minmax(0, 1fr) auto; padding: 6px 10px 8px; }
+  #track { grid-column: 1 / -1; grid-row: 1; height: 38px; }
+  .keys button { min-width: 44px; }
+  .right { grid-column: 2; }
+  #chapter { max-width: 14ch; }
+}
+@media (max-width: 420px) { #full { display: none; } }
+@media (max-height: 380px) { #facts, #span { display: none; } #start { margin-top: 10px; } #board { padding: 12px 16px 18px; } }
+.still #bar, .still #board, .still #sign, .still #clock { display: none; }
+.no-webgl #view, .no-webgl #bar { display: none; }
