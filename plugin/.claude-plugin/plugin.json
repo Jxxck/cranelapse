@@ -1,0 +1,9 @@
+{
+  "name": "cranelapse",
+  "description": "Turn a Claude Code session into a 3D film of a small company at work. One HTML file, made on your machine.",
+  "author": { "name": "Jxxck", "url": "https://jacktigges.com" },
+  "homepage": "https://jacktigges.com/en/projects/cranelapse",
+  "repository": "https://github.com/Jxxck/cranelapse",
+  "license": "MIT",
+  "keywords": ["session-replay", "timelapse", "visualization", "3d"]
+}

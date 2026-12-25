@@ -1,12 +1,13 @@
-// Bundles the CLI and packs the player into one HTML template.
+// Bundles the CLI, packs the player into one HTML template, and copies both into the Claude Code plugin.
 import { build } from 'esbuild';
-import { chmodSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 
 rmSync('dist', { recursive: true, force: true });
 mkdirSync('dist');
 
 await build({
   entryPoints: ['src/cli/main.ts'], outfile: 'dist/cli.js', bundle: true, platform: 'node', format: 'esm', target: 'node20',
+  define: { VERSION: JSON.stringify(JSON.parse(readFileSync('package.json', 'utf8')).version) },
   banner: { js: '#!/usr/bin/env node' },
 });
 chmodSync('dist/cli.js', 0o755);
@@ -47,3 +48,11 @@ const html = readFileSync('src/player/index.html', 'utf8')
   .replace('/*JS*/', () => js);
 writeFileSync('dist/player.html', html);
 console.log(`dist/player.html ${Math.round(html.length / 1024)} KB`);
+
+// The plugin is installed straight from git, so its copy is committed. The .mjs name lets Node run it without a package.json.
+const skill = 'plugin/skills/film/scripts';
+mkdirSync(skill, { recursive: true });
+copyFileSync('dist/cli.js', `${skill}/cranelapse.mjs`);
+copyFileSync('dist/player.html', `${skill}/player.html`);
+copyFileSync('LICENSE', 'plugin/LICENSE');
+copyFileSync('THIRD_PARTY_NOTICES.md', 'plugin/THIRD_PARTY_NOTICES.md');

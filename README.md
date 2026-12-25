@@ -4,6 +4,21 @@
 
 ![Small block figures in hard hats collect tasks at a headquarters, walk into office buildings, add new floors with a crane and bring their results back](docs/demo.gif)
 
+## Use it inside Claude Code
+
+Install the plugin once:
+
+```
+/plugin marketplace add Jxxck/cranelapse
+/plugin install cranelapse@cranelapse
+```
+
+Then ask for "a film of this session", or type `/cranelapse:film`. Claude picks the right session, names the chapters and opens the film. You need Node 20 or newer, nothing else.
+
+Making the film stays on your machine. Claude sees what the tool prints: chapter and file names, counts and, if it has to look for another session, the first words of your recent ones. The titles and chapters it writes are shown to you, so read them before you share.
+
+## Use it from the terminal
+
 ```sh
 git clone https://github.com/Jxxck/cranelapse.git
 cd cranelapse
@@ -61,6 +76,7 @@ Files that git tracks but the session never touched stand in the background as a
 node dist/cli.js                    pick one of your recent sessions
 node dist/cli.js --latest           take the newest one
 node dist/cli.js <id | file.jsonl>  take this one
+node dist/cli.js --list             show recent sessions and their ids
 
 -o, --out <file>              HTML file to write (default: cranelapse.html)
     --still <file>            also write a PNG of the finished city (needs Chrome)
@@ -112,6 +128,8 @@ pnpm install
 pnpm check    # types, build, tests
 pnpm demo     # builds examples/demo.html from an invented session
 ```
+
+`pnpm build` also refreshes the copy in `plugin/`, which is what people install. Commit it together with your change.
 
 The demo session is made up by `scripts/make-demo-session.mjs`. No real project was filmed for this page.
 

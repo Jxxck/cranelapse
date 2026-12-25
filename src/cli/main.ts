@@ -9,7 +9,7 @@ import type { Lang } from '../film/types.ts';
 import { readSession } from '../log/read.ts';
 import { findSession, listSessions, projectsDir, type SessionInfo } from '../log/sessions.ts';
 import { readBackdrop } from './backdrop.ts';
-import { renderHtml } from './html.ts';
+import { isFilm, renderHtml } from './html.ts';
 import { takeStill } from './still.ts';
 
 const HELP = `cranelapse: a Claude Code session as a small 3D company at work
@@ -17,6 +17,7 @@ const HELP = `cranelapse: a Claude Code session as a small 3D company at work
   cranelapse                   pick one of your recent sessions
   cranelapse --latest          take the newest one
   cranelapse <id | file.jsonl> take this one
+  cranelapse --list            show recent sessions and their ids
 
 Output
   -o, --out <file>      HTML file to write (default: cranelapse.html)
@@ -38,6 +39,9 @@ The film holds file names, actions, times and line counts. It never holds
 prompts, code, commands or output. Task titles of subagents stay out too,
 unless you ask for them with --tasks. Nothing leaves your machine.`;
 
+/** Set by scripts/build.mjs. */
+declare const VERSION: string;
+
 class UsageError extends Error {}
 
 async function main(): Promise<void> {
@@ -50,6 +54,7 @@ async function main(): Promise<void> {
         still: { type: 'string' },
         'no-open': { type: 'boolean', default: false },
         latest: { type: 'boolean', default: false },
+        list: { type: 'boolean', default: false },
         title: { type: 'string' },
         tasks: { type: 'boolean', default: false },
         chapters: { type: 'string' },
@@ -64,13 +69,17 @@ async function main(): Promise<void> {
   } catch (error) { throw new UsageError((error as Error).message); }
   const { values, positionals } = parsed;
   if (values.help) return console.log(HELP);
-  if (values.version) return console.log(JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version);
+  if (values.version) return console.log(VERSION);
   if (positionals.length > 1) throw new UsageError('One session at a time, please.');
   const seconds = Number(values.seconds);
   if (!(seconds >= 15 && seconds <= 600)) throw new UsageError('--seconds takes a number from 15 to 600.');
   if (values.lang !== 'en' && values.lang !== 'de') throw new UsageError('--lang takes en or de.');
   if (values.tasks && values.anonymize) throw new UsageError('--tasks shows text from the log, so it does not go with --anonymize.');
-  if (/\.jsonl$/i.test(values.out)) throw new UsageError('--out would overwrite a log. Choose an .html file.');
+  if (!/\.html?$/i.test(values.out)) throw new UsageError('--out takes an .html file.');
+  if (values.still && !/\.png$/i.test(values.still)) throw new UsageError('--still takes a .png file.');
+  const out = resolve(values.out);
+  if (existsSync(out) && !isFilm(readFileSync(out, 'utf8'))) throw new UsageError(`${out} exists and is not a Cranelapse film. Choose another --out.`);
+  if (values.list) return list();
 
   const file = await choose(positionals[0], values.latest);
   if (!file) return;
@@ -89,10 +98,10 @@ async function main(): Promise<void> {
     ...(values.anonymize && { rename: createAnonymizer() }),
   });
 
-  const out = resolve(values.out);
   const html = renderHtml(film);
   writeFileSync(out, html);
   console.log(`${out}\n${Math.round(film.length)} s film, ${film.chapters.length} chapters, ${touched.size} files touched, ${film.workers.length} helpers, ${Math.round(html.length / 1024)} KB`);
+  console.log(`Chapters: ${film.chapters.map((c, i) => `${i + 1}. ${c.title}`).join(' | ')}`);
   if (backdrop.length) console.log(`${backdrop.length} untouched files stand in the background, without names.`);
   if (timeline.outside) console.log(`${timeline.outside} actions outside the project folder were left out.`);
   console.log(values.anonymize ? 'File names are anonymized.' : 'File names are readable. Use --anonymize before sharing private work.');
@@ -111,8 +120,8 @@ async function choose(wanted: string | undefined, latest: boolean): Promise<stri
   const sessions = listSessions(latest ? 1 : 15);
   if (!sessions.length) throw new UsageError(`No Claude Code sessions in ${projectsDir()}`);
   if (latest) return sessions[0]!.file;
-  if (!process.stdin.isTTY) throw new UsageError('Pass a session file or --latest.');
-  sessions.forEach((s, i) => console.log(row(s, i)));
+  if (!process.stdin.isTTY) throw new UsageError('Pass a session id, a session file or --latest. --list shows recent sessions.');
+  sessions.forEach((s, i) => console.log(`${String(i + 1).padStart(3)}  ${row(s)}`));
   const rl = createInterface({ input: process.stdin, output: process.stdout });
   try {
     const answer = (await rl.question('\nWhich session? [1] ')).trim() || '1';
@@ -122,9 +131,15 @@ async function choose(wanted: string | undefined, latest: boolean): Promise<stri
   } finally { rl.close(); }
 }
 
-function row(s: SessionInfo, i: number): string {
+function list(): void {
+  const sessions = listSessions(15);
+  if (!sessions.length) throw new UsageError(`No Claude Code sessions in ${projectsDir()}`);
+  for (const s of sessions) console.log(`${s.id}  ${row(s)}`);
+}
+
+function row(s: SessionInfo): string {
   const when = s.modified.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
-  return `${String(i + 1).padStart(3)}  ${when}  ${s.project.slice(0, 22).padEnd(22)}  ${s.hint.slice(0, 60)}`;
+  return `${when}  ${s.project.slice(0, 22).padEnd(22)}  ${s.hint.slice(0, 60)}`;
 }
 
 function open(file: string): void {
