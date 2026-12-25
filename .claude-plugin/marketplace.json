@@ -1,0 +1,12 @@
+{
+  "name": "cranelapse",
+  "description": "Turn Claude Code sessions into short 3D films",
+  "owner": { "name": "Jxxck", "url": "https://jacktigges.com" },
+  "plugins": [
+    {
+      "name": "cranelapse",
+      "source": "./plugin",
+      "description": "Turn a Claude Code session into a 3D film of a small company at work. One HTML file, made on your machine."
+    }
+  ]
+}

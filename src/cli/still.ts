@@ -27,7 +27,8 @@ export async function takeStill(html: string, png: string): Promise<void> {
   if (!chrome) throw new Error('A still needs Chrome, Chromium or Edge. Install one, or set CRANELAPSE_CHROME to its path.');
   const profile = mkdtempSync(join(tmpdir(), 'cranelapse-'));
   try {
-    const args = ['--headless=new', '--hide-scrollbars', '--mute-audio', '--no-first-run', '--enable-unsafe-swiftshader',
+    // The dead proxy keeps Chrome's own update checks offline. The film itself is a local file.
+    const args = ['--headless=new', '--hide-scrollbars', '--mute-audio', '--no-first-run', '--proxy-server=127.0.0.1:9', '--enable-unsafe-swiftshader',
       `--user-data-dir=${profile}`, '--window-size=1600,900', '--virtual-time-budget=4000', `--screenshot=${resolve(png)}`];
     if (process.getuid?.() === 0) args.push('--no-sandbox'); // Chrome refuses to start as root otherwise
     const child = spawn(chrome, [...args, pathToFileURL(resolve(html)).href + '?still=1'], { stdio: 'ignore' });
